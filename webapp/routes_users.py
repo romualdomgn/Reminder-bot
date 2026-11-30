@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from database import (
     add_bot_user,
+    get_active_reminders_count_map,
     get_admin_my_users,
     get_admin_other_users,
     get_all_bot_users,
@@ -16,7 +17,7 @@ from database import (
     update_bot_user_name,
     update_invited_bot_user_name,
 )
-from i18n import t
+from i18n import format_dt_ddmmyyyy_time, t
 from .auth import WebAppUser, get_current_user
 from .schemas import UserCreateRequest, UserUpdateRequest
 from .tg_sync import cleanup_chat_message, notify_admins_new_user, notify_user_removed, send_welcome_invite
@@ -39,13 +40,40 @@ async def list_users(user: WebAppUser = Depends(get_current_user)) -> dict:
     my_users = await get_admin_my_users()
     other_users = await get_admin_other_users()
     inviter_names = await get_bot_user_names_map({u.invited_by for u in other_users if u.invited_by is not None})
+    target_ids = {u.user_id for u in all_users} | {u.user_id for u in my_users} | {u.user_id for u in other_users}
+    rem_counts = await get_active_reminders_count_map(target_ids)
     return {
         "is_admin": True,
-        "all_access": [{"user_id": u.user_id, "name": u.name or no_name, "is_admin": bool(u.is_admin), "created_at": (u.created_at + delta).strftime("%d.%m.%Y %H:%M")} for u in all_users],
-        "my_users": [{"user_id": u.user_id, "name": u.name or no_name, "is_admin": False, "created_at": (u.created_at + delta).strftime("%d.%m.%Y %H:%M")} for u in my_users],
+        "all_access": [
+            {
+                "user_id": u.user_id,
+                "name": u.name or no_name,
+                "is_admin": bool(u.is_admin),
+                "reminders_count": rem_counts.get(u.user_id, 0),
+                "created_at": format_dt_ddmmyyyy_time(u.created_at + delta, time_format=user.time_format, lang=user.lang),
+            }
+            for u in all_users
+        ],
+        "my_users": [
+            {
+                "user_id": u.user_id,
+                "name": u.name or no_name,
+                "is_admin": False,
+                "reminders_count": rem_counts.get(u.user_id, 0),
+                "created_at": format_dt_ddmmyyyy_time(u.created_at + delta, time_format=user.time_format, lang=user.lang),
+            }
+            for u in my_users
+        ],
         "other_users": [
-            {"user_id": u.user_id, "name": u.name or no_name, "is_admin": False, "created_at": (u.created_at + delta).strftime("%d.%m.%Y %H:%M"),
-             "invited_by": u.invited_by, "inviter_name": inviter_names.get(u.invited_by, "") if u.invited_by else ""}
+            {
+                "user_id": u.user_id,
+                "name": u.name or no_name,
+                "is_admin": False,
+                "reminders_count": rem_counts.get(u.user_id, 0),
+                "created_at": format_dt_ddmmyyyy_time(u.created_at + delta, time_format=user.time_format, lang=user.lang),
+                "invited_by": u.invited_by,
+                "inviter_name": inviter_names.get(u.invited_by, "") if u.invited_by else "",
+            }
             for u in other_users
         ],
     }

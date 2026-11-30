@@ -13,7 +13,13 @@ from database import (
     save_undo_reminder,
     update_reminder_fields,
 )
-from i18n import DEFAULT_LANG, format_full_date_human, t
+from i18n import (
+    DEFAULT_LANG,
+    effective_time_format,
+    format_date_ddmmyyyy,
+    format_time_value,
+    t,
+)
 from .auth import WebAppUser, get_current_user
 from .grouping import build_grouped_reminders, compute_quick_time
 from .html_sanitizer import sanitize_telegram_html, strip_html_for_ui
@@ -43,12 +49,16 @@ async def get_bootstrap(user: WebAppUser = Depends(get_current_user)) -> dict:
     reminders = await get_active_reminders(user.user_id)
     pending_count = await get_pending_notifications_count(user.user_id)
     quick_date, quick_time = compute_quick_time(user_now, user_now.date())
-    date_label = format_full_date_human(user_now.date(), lang=user.lang)
+    eff_tf = effective_time_format(user.lang, user.time_format)
+    date_label = format_date_ddmmyyyy(user_now.date())
     return {
         "lang": user.lang,
+        "time_format": eff_tf,
+        "raw_time_format": user.time_format,
         "user": {"id": user.user_id, "first_name": user.first_name, "username": user.username, "is_admin": user.is_admin},
         "now": {
-            "time": user_now.strftime("%H:%M"),
+            "time": format_time_value(user_now, time_format=eff_tf, lang=user.lang),
+            "time_24": user_now.strftime("%H:%M"),
             "date_ru": date_label,
             "date_label": date_label,
             "iso_date": user_now.date().isoformat(),
@@ -64,7 +74,13 @@ async def get_bootstrap(user: WebAppUser = Depends(get_current_user)) -> dict:
 async def list_reminders(user: WebAppUser = Depends(get_current_user)) -> dict:
     reminders = await get_active_reminders(user.user_id)
     user_now, offset_mins = await get_user_now(user.user_id)
-    groups = build_grouped_reminders(reminders, user_now, offset_mins, lang=user.lang)
+    groups = build_grouped_reminders(
+        reminders,
+        user_now,
+        offset_mins,
+        lang=user.lang,
+        time_format=user.time_format,
+    )
     return {"total": len(reminders), "groups": groups}
 
 

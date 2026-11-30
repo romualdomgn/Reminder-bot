@@ -118,7 +118,7 @@ def build_calendar_kb(
         for day_lbl in I18N_WEEKDAY_HEADERS[norm]
     ])
 
-    for week in calendar.monthcalendar(year, month):
+    for week in calendar.Calendar(firstweekday=calendar.MONDAY).monthdayscalendar(year, month):
         week_row: list[InlineKeyboardButton] = []
         for col_idx, day_num in enumerate(week):
             if day_num == 0:

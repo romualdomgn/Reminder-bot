@@ -3,10 +3,23 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException
 
 from config import ADMIN_TG_USERNAME, REPOSITORY_URL, get_app_version_info
-from database import format_tz_label, get_user_now, set_user_language, set_user_offset_minutes
-from i18n import get_tz_presets, get_webapp_info_cards, t
+from database import (
+    format_tz_label,
+    get_user_now,
+    get_user_time_format,
+    set_user_language,
+    set_user_offset_minutes,
+    set_user_time_format,
+)
+from i18n import (
+    effective_time_format,
+    format_dt_ddmmyyyy_time,
+    get_tz_presets,
+    get_webapp_info_cards,
+    t,
+)
 from .auth import WebAppUser, get_current_user
-from .schemas import LangUpdateRequest, TzUpdateRequest
+from .schemas import LangUpdateRequest, TimeFormatUpdateRequest, TzUpdateRequest
 from .tg_sync import sync_chat_commands_from_webapp
 
 router = APIRouter(prefix="/api", tags=["settings"])
@@ -16,9 +29,13 @@ _TIME_RE = re.compile(r"^\s*(\d{1,2})\D+(\d{1,2})\s*$")
 @router.get("/settings")
 async def get_settings(user: WebAppUser = Depends(get_current_user)) -> dict:
     user_now, offset_mins = await get_user_now(user.user_id)
+    raw_tf = await get_user_time_format(user.user_id)
+    eff_tf = effective_time_format(user.lang, raw_tf)
     return {
         "lang": user.lang,
-        "current_dt": user_now.strftime("%d.%m.%Y %H:%M"),
+        "time_format": eff_tf,
+        "raw_time_format": raw_tf,
+        "current_dt": format_dt_ddmmyyyy_time(user_now, time_format=eff_tf, lang=user.lang),
         "offset_minutes": offset_mins,
         "tz_label": format_tz_label(offset_mins, lang=user.lang),
         "presets": get_tz_presets(user.lang),
@@ -29,7 +46,28 @@ async def get_settings(user: WebAppUser = Depends(get_current_user)) -> dict:
 async def update_language(payload: LangUpdateRequest, user: WebAppUser = Depends(get_current_user)) -> dict:
     saved = await set_user_language(user.user_id, payload.lang)
     await sync_chat_commands_from_webapp(user.user_id, saved)
-    return {"ok": True, "lang": saved}
+    raw_tf = await get_user_time_format(user.user_id)
+    return {
+        "ok": True,
+        "lang": saved,
+        "time_format": effective_time_format(saved, raw_tf),
+    }
+
+
+@router.post("/settings/time-format")
+async def update_time_format(
+    payload: TimeFormatUpdateRequest,
+    user: WebAppUser = Depends(get_current_user),
+) -> dict:
+    saved = await set_user_time_format(user.user_id, payload.time_format)
+    eff_tf = effective_time_format(user.lang, saved)
+    user_now, _ = await get_user_now(user.user_id)
+    return {
+        "ok": True,
+        "time_format": eff_tf,
+        "raw_time_format": saved,
+        "current_dt": format_dt_ddmmyyyy_time(user_now, time_format=eff_tf, lang=user.lang),
+    }
 
 
 @router.post("/settings/tz")
@@ -55,11 +93,13 @@ async def update_timezone(payload: TzUpdateRequest, user: WebAppUser = Depends(g
 
     await set_user_offset_minutes(user.user_id, offset_minutes)
     user_now, _ = await get_user_now(user.user_id)
+    raw_tf = await get_user_time_format(user.user_id)
+    eff_tf = effective_time_format(user.lang, raw_tf)
     return {
         "ok": True,
         "offset_minutes": offset_minutes,
         "tz_label": format_tz_label(offset_minutes, lang=user.lang),
-        "current_dt": user_now.strftime("%d.%m.%Y %H:%M"),
+        "current_dt": format_dt_ddmmyyyy_time(user_now, time_format=eff_tf, lang=user.lang),
     }
 
 

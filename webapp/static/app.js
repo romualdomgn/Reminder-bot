@@ -31,6 +31,116 @@ function pad2(n) {
   return String(n).padStart(2, "0");
 }
 
+function getEffectiveTimeFormat() {
+  if (currentUiLang === "en" && state.bootstrap?.time_format === "12h") {
+    return "12h";
+  }
+  return "24h";
+}
+
+function isoToDdmmyyyy(isoDate) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate || "";
+  const [y, m, d] = isoDate.split("-");
+  return `${d}.${m}.${y}`;
+}
+
+function parseHhmm24(hhmm) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || "").trim());
+  if (!m) return { h24: 15, min: 0 };
+  const h24 = Math.min(23, Math.max(0, Number(m[1])));
+  const min = Math.min(59, Math.max(0, Number(m[2])));
+  return { h24, min };
+}
+
+function to12hParts(h24, min) {
+  const period = h24 < 12 ? "AM" : "PM";
+  const h12 = h24 % 12 || 12;
+  return { h12, min, period };
+}
+
+function to24hHhmm(h12, min, period) {
+  let h24 = Number(h12) % 12;
+  if (period === "PM") h24 += 12;
+  return `${pad2(h24)}:${pad2(Number(min))}`;
+}
+
+function buildTimePickerHtml(prefix, hhmm24, timeFormat) {
+  const { h24, min } = parseHhmm24(hhmm24);
+  const is12 = timeFormat === "12h";
+
+  const minOpts = Array.from({ length: 60 }, (_, i) => {
+    const v = pad2(i);
+    return `<option value="${v}" ${i === min ? "selected" : ""}>${v}</option>`;
+  }).join("");
+
+  if (is12) {
+    const parts = to12hParts(h24, min);
+    const hourOpts = Array.from({ length: 12 }, (_, idx) => {
+      const h = idx + 1;
+      return `<option value="${h}" ${h === parts.h12 ? "selected" : ""}>${pad2(h)}</option>`;
+    }).join("");
+    return `
+      <div class="time-picker time-picker-12h" id="${prefix}Picker">
+        <select id="${prefix}Hour" class="time-sel" aria-label="Hour">${hourOpts}</select>
+        <span class="time-sep">:</span>
+        <select id="${prefix}Min" class="time-sel" aria-label="Minute">${minOpts}</select>
+        <select id="${prefix}Period" class="time-sel time-ampm" aria-label="AM/PM">
+          <option value="AM" ${parts.period === "AM" ? "selected" : ""}>AM</option>
+          <option value="PM" ${parts.period === "PM" ? "selected" : ""}>PM</option>
+        </select>
+      </div>
+    `;
+  }
+
+  const hourOpts = Array.from({ length: 24 }, (_, h) => {
+    const v = pad2(h);
+    return `<option value="${v}" ${h === h24 ? "selected" : ""}>${v}</option>`;
+  }).join("");
+  return `
+    <div class="time-picker" id="${prefix}Picker">
+      <select id="${prefix}Hour" class="time-sel" aria-label="Hour">${hourOpts}</select>
+      <span class="time-sep">:</span>
+      <select id="${prefix}Min" class="time-sel" aria-label="Minute">${minOpts}</select>
+    </div>
+  `;
+}
+
+function bindTimePicker(prefix, timeFormat, onChange = null) {
+  const is12 = timeFormat === "12h";
+  const hourEl = document.getElementById(`${prefix}Hour`);
+  const minEl = document.getElementById(`${prefix}Min`);
+  const periodEl = is12 ? document.getElementById(`${prefix}Period`) : null;
+
+  const notify = () => {
+    if (typeof onChange === "function") onChange();
+  };
+  if (hourEl) hourEl.addEventListener("change", notify);
+  if (minEl) minEl.addEventListener("change", notify);
+  if (periodEl) periodEl.addEventListener("change", notify);
+
+  return {
+    getValue24() {
+      if (!hourEl || !minEl) return "";
+      if (is12 && periodEl) {
+        return to24hHhmm(hourEl.value, minEl.value, periodEl.value);
+      }
+      return `${pad2(Number(hourEl.value))}:${pad2(Number(minEl.value))}`;
+    },
+    setValue24(hhmm24) {
+      if (!hourEl || !minEl) return;
+      const { h24, min } = parseHhmm24(hhmm24);
+      minEl.value = pad2(min);
+      if (is12 && periodEl) {
+        const parts = to12hParts(h24, min);
+        hourEl.value = String(parts.h12);
+        periodEl.value = parts.period;
+      } else {
+        hourEl.value = pad2(h24);
+      }
+    },
+  };
+}
+
 function getUserNowParts() {
   const offsetMins = Number(state.bootstrap?.now?.offset_minutes ?? 0);
   const shiftedMs = Date.now() + offsetMins * 60 * 1000;
@@ -100,7 +210,7 @@ async function refreshBootstrap(signal = undefined) {
     setUiLang(data.lang);
     applyStaticTranslations();
   }
-  const dateLbl = data.now.date_label || data.now.date_ru;
+  const dateLbl = data.now.date_label || data.now.date_ru || isoToDdmmyyyy(data.now.iso_date);
   document.getElementById("clockLine").textContent = `${uiT("now_prefix")} ${data.now.time}, ${dateLbl}`;
   document.getElementById("tzLine").textContent = data.now.tz_label;
 
@@ -216,13 +326,17 @@ function openReminderModal(rem, prefillHtml = "") {
   const defRec = isEdit ? rem.recurrence : "once";
   const defHtml = isEdit ? (rem.text_html || escapeHtml(rem.text)) : prefillHtml;
   const showEveningChip = nowParts.hour < 19;
+  const effTf = getEffectiveTimeFormat();
+  const is12h = effTf === "12h";
 
   const recOpts = getRecurrenceOptions().map(
     ([val, lbl]) => `<option value="${val}" ${val === defRec ? "selected" : ""}>${escapeHtml(lbl)}</option>`
   ).join("");
 
+  const eveningLabel = is12h ? uiT("qt_evening_12h") : uiT("qt_evening");
+  const morningLabel = is12h ? uiT("qt_morning_12h") : uiT("qt_morning");
   const eveningBtnHtml = showEveningChip
-    ? `<button type="button" class="chip" data-qtime="evening">${escapeHtml(uiT("qt_evening"))}</button>`
+    ? `<button type="button" class="chip" data-qtime="evening">${escapeHtml(eveningLabel)}</button>`
     : "";
 
   openModal(`
@@ -243,7 +357,7 @@ function openReminderModal(rem, prefillHtml = "") {
       <button type="button" class="chip" data-qtime="15m">${escapeHtml(uiT("qt_15m"))}</button>
       <button type="button" class="chip" data-qtime="1h">${escapeHtml(uiT("qt_1h"))}</button>
       ${eveningBtnHtml}
-      <button type="button" class="chip" data-qtime="morning">${escapeHtml(uiT("qt_morning"))}</button>
+      <button type="button" class="chip" data-qtime="morning">${escapeHtml(morningLabel)}</button>
     </div>
     <label>${escapeHtml(uiT("lbl_quick_date"))}</label>
     <div class="chips">
@@ -253,16 +367,21 @@ function openReminderModal(rem, prefillHtml = "") {
       <button type="button" class="chip" data-qdate="1m">${escapeHtml(uiT("qd_month"))}</button>
       <button type="button" class="chip" data-qdate="1y">${escapeHtml(uiT("qd_year"))}</button>
     </div>
-    <div class="grid2">
+    <div class="dt-grid ${is12h ? "dt-grid-12h" : ""}">
       <div>
         <label>${escapeHtml(uiT("lbl_date"))}</label>
-        <input id="remDate" type="date" min="${todayIso}" value="${defDate}" />
+        <div class="date-picker-wrap" id="remDateWrap" role="button" tabindex="0" aria-expanded="false">
+          <span id="remDateDisplay" class="date-display">${escapeHtml(isoToDdmmyyyy(defDate))}</span>
+          <span class="date-ico" aria-hidden="true">📅</span>
+          <input id="remDate" type="hidden" value="${defDate}" />
+        </div>
       </div>
       <div>
-        <label>${escapeHtml(uiT("lbl_time"))}</label>
-        <input id="remTime" type="time" value="${defTime}" />
+        <label>${escapeHtml(is12h ? uiT("lbl_time_12h") : uiT("lbl_time"))}</label>
+        ${buildTimePickerHtml("remTime", defTime, effTf)}
       </div>
     </div>
+    <div id="remCalendarBox" class="cal-popover hidden"></div>
     <label>${escapeHtml(uiT("lbl_recurrence"))}</label>
     <select id="remRec">${recOpts}</select>
     <div class="row-actions" style="margin-top:14px">
@@ -280,7 +399,26 @@ function openReminderModal(rem, prefillHtml = "") {
   const qdateChips = Array.from(document.querySelectorAll("[data-qdate]"));
   const qtimeChips = Array.from(document.querySelectorAll("[data-qtime]"));
   const dateInput = document.getElementById("remDate");
-  const timeInput = document.getElementById("remTime");
+  const dateDisplay = document.getElementById("remDateDisplay");
+  const dateWrap = document.getElementById("remDateWrap");
+  const calBox = document.getElementById("remCalendarBox");
+
+  function parseIsoParts(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
+    if (!m) return null;
+    return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
+  }
+
+  let calOpen = false;
+  const initParts = parseIsoParts(defDate) || parseIsoParts(todayIso);
+  let calYear = initParts.year;
+  let calMonth = initParts.month;
+
+  function syncDateDisplay() {
+    if (dateDisplay) {
+      dateDisplay.textContent = isoToDdmmyyyy(dateInput.value) || "DD.MM.YYYY";
+    }
+  }
 
   const quickDatesMap = {
     today: state.bootstrap.quick_default.date,
@@ -297,11 +435,164 @@ function openReminderModal(rem, prefillHtml = "") {
     qtimeChips.forEach((chip) => chip.classList.toggle("active-blue", chip.dataset.qtime === activeCode));
   }
 
+  function setCalendarOpen(open) {
+    calOpen = Boolean(open);
+    calBox.classList.toggle("hidden", !calOpen);
+    dateWrap.classList.toggle("open", calOpen);
+    dateWrap.setAttribute("aria-expanded", calOpen ? "true" : "false");
+    if (calOpen) {
+      const sel = parseIsoParts(dateInput.value) || parseIsoParts(getUserNowParts().isoDate);
+      calYear = sel.year;
+      calMonth = sel.month;
+      renderInlineCalendar();
+      calBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  function renderInlineCalendar() {
+    if (!calOpen) return;
+    const freshTodayIso = getUserNowParts().isoDate;
+    const tParts = parseIsoParts(freshTodayIso);
+    const months = getCalMonths();
+    const weekdays = getCalWeekdaysMon();
+    const selectedIso = dateInput.value;
+
+    const canPrevYear = calYear > tParts.year;
+    const canPrevMonth = calYear > tParts.year || (calYear === tParts.year && calMonth > tParts.month);
+
+    // Неделя начинается с понедельника: 0 = Пн/Mo, ..., 6 = Вс/Su
+    const firstDowMon = (new Date(Date.UTC(calYear, calMonth - 1, 1)).getUTCDay() + 6) % 7;
+    const daysInMonth = new Date(Date.UTC(calYear, calMonth, 0)).getUTCDate();
+
+    const wdHtml = weekdays.map((w, idx) =>
+      `<div class="cal-wd ${idx >= 5 ? "cal-wknd" : ""}">${escapeHtml(w)}</div>`
+    ).join("");
+
+    const cells = [];
+    for (let i = 0; i < firstDowMon; i += 1) {
+      cells.push(`<span class="cal-empty"></span>`);
+    }
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const iso = `${calYear}-${pad2(calMonth)}-${pad2(day)}`;
+      const col = (firstDowMon + day - 1) % 7;
+      const isPast = iso < freshTodayIso;
+      const isToday = iso === freshTodayIso;
+      const isSelected = iso === selectedIso;
+      const classes = ["cal-day"];
+      if (col >= 5) classes.push("cal-wknd");
+      if (isToday) classes.push("is-today");
+      if (isSelected) classes.push(isEdit ? "is-edit-selected" : "is-selected");
+      if (isPast) classes.push("is-past");
+
+      cells.push(
+        `<button type="button" class="${classes.join(" ")}" data-cal-iso="${iso}" ${isPast ? "disabled" : ""}>${day}</button>`
+      );
+    }
+
+    calBox.innerHTML = `
+      <div class="cal-header">
+        <div class="cal-nav-group">
+          <button type="button" class="cal-nav-btn" id="calPrevYear" title="${escapeHtml(uiT("cal_prev_year"))}" ${canPrevYear ? "" : "disabled"}>«</button>
+          <button type="button" class="cal-nav-btn" id="calPrevMonth" title="${escapeHtml(uiT("cal_prev_month"))}" ${canPrevMonth ? "" : "disabled"}>‹</button>
+        </div>
+        <div class="cal-title">${escapeHtml(months[calMonth - 1])} ${calYear}</div>
+        <div class="cal-nav-group">
+          <button type="button" class="cal-nav-btn" id="calNextMonth" title="${escapeHtml(uiT("cal_next_month"))}">›</button>
+          <button type="button" class="cal-nav-btn" id="calNextYear" title="${escapeHtml(uiT("cal_next_year"))}">»</button>
+        </div>
+      </div>
+      <div class="cal-grid">
+        ${wdHtml}
+        ${cells.join("")}
+      </div>
+    `;
+
+    const prevY = document.getElementById("calPrevYear");
+    const prevM = document.getElementById("calPrevMonth");
+    const nextM = document.getElementById("calNextMonth");
+    const nextY = document.getElementById("calNextYear");
+
+    if (prevY) {
+      prevY.onclick = () => {
+        if (calYear <= tParts.year) return;
+        calYear -= 1;
+        if (calYear === tParts.year && calMonth < tParts.month) {
+          calMonth = tParts.month;
+        }
+        renderInlineCalendar();
+      };
+    }
+    if (prevM) {
+      prevM.onclick = () => {
+        if (!canPrevMonth) return;
+        if (calMonth === 1) {
+          calYear -= 1;
+          calMonth = 12;
+        } else {
+          calMonth -= 1;
+        }
+        renderInlineCalendar();
+      };
+    }
+    if (nextM) {
+      nextM.onclick = () => {
+        if (calMonth === 12) {
+          calYear += 1;
+          calMonth = 1;
+        } else {
+          calMonth += 1;
+        }
+        renderInlineCalendar();
+      };
+    }
+    if (nextY) {
+      nextY.onclick = () => {
+        calYear += 1;
+        renderInlineCalendar();
+      };
+    }
+
+    calBox.querySelectorAll("[data-cal-iso]").forEach((btn) => {
+      btn.onclick = () => {
+        if (btn.disabled) return;
+        dateInput.value = btn.dataset.calIso;
+        onDateChanged();
+        setCalendarOpen(false);
+      };
+    });
+  }
+
+  function onDateChanged() {
+    syncDateDisplay();
+    setActiveQuickTimeChip("");
+    const matched = Object.entries(quickDatesMap).find(([, iso]) => iso === dateInput.value);
+    setActiveQuickChip(matched ? matched[0] : "");
+    if (calOpen) {
+      const p = parseIsoParts(dateInput.value);
+      if (p) {
+        calYear = p.year;
+        calMonth = p.month;
+      }
+      renderInlineCalendar();
+    }
+  }
+
+  if (dateWrap) {
+    dateWrap.addEventListener("click", () => setCalendarOpen(!calOpen));
+    dateWrap.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        setCalendarOpen(!calOpen);
+      }
+    });
+  }
+
+  const timePicker = bindTimePicker("remTime", effTf, () => setActiveQuickTimeChip(""));
+
   qtimeChips.forEach((chip) => {
     chip.onclick = () => {
       const code = chip.dataset.qtime;
       const freshNow = getUserNowParts();
-      dateInput.min = freshNow.isoDate;
 
       let chosenDate = freshNow.isoDate;
       let chosenTime = "15:00";
@@ -318,7 +609,7 @@ function openReminderModal(rem, prefillHtml = "") {
         if (freshNow.hour >= 19) {
           chip.classList.add("hidden");
           setActiveQuickTimeChip("");
-          showToast(uiT("toast_evening_passed"));
+          showToast(is12h ? uiT("toast_evening_passed_12h") : uiT("toast_evening_passed"));
           return;
         }
         chosenDate = freshNow.isoDate;
@@ -329,9 +620,18 @@ function openReminderModal(rem, prefillHtml = "") {
       }
 
       dateInput.value = chosenDate;
-      timeInput.value = chosenTime;
+      syncDateDisplay();
+      timePicker.setValue24(chosenTime);
       setActiveQuickTimeChip(code);
       setActiveQuickChip("");
+      if (calOpen) {
+        const p = parseIsoParts(chosenDate);
+        if (p) {
+          calYear = p.year;
+          calMonth = p.month;
+        }
+        renderInlineCalendar();
+      }
     };
   });
 
@@ -342,20 +642,22 @@ function openReminderModal(rem, prefillHtml = "") {
       setActiveQuickTimeChip("");
       if (code === "today") {
         dateInput.value = state.bootstrap.quick_default.date;
-        timeInput.value = state.bootstrap.quick_default.time;
+        timePicker.setValue24(state.bootstrap.quick_default.time);
       } else {
         dateInput.value = quickDatesMap[code];
-        timeInput.value = "15:00";
+        timePicker.setValue24("15:00");
+      }
+      syncDateDisplay();
+      if (calOpen) {
+        const p = parseIsoParts(dateInput.value);
+        if (p) {
+          calYear = p.year;
+          calMonth = p.month;
+        }
+        renderInlineCalendar();
       }
     };
   });
-
-  dateInput.addEventListener("input", () => {
-    setActiveQuickTimeChip("");
-    const matched = Object.entries(quickDatesMap).find(([, iso]) => iso === dateInput.value);
-    setActiveQuickChip(matched ? matched[0] : "");
-  });
-  timeInput.addEventListener("input", () => setActiveQuickTimeChip(""));
 
   const saveBtn = document.getElementById("saveRemBtn");
   let saving = false;
@@ -364,7 +666,7 @@ function openReminderModal(rem, prefillHtml = "") {
     const plain = editorApi ? editorApi.getPlainText() : "";
     const text = editorApi ? editorApi.getHtml() : "";
     const date = dateInput.value;
-    const time = timeInput.value;
+    const time = timePicker.getValue24();
     const recurrence = document.getElementById("remRec").value;
     if (!plain || !text) return showToast(uiT("toast_enter_text"));
     if (!date || !time) return showToast(uiT("toast_enter_dt"));
@@ -517,6 +819,7 @@ function renderUsersView(data) {
             ${u.invited_by ? `<div class="card-rec">${escapeHtml(uiT("users_added_by", { inviter: u.inviter_name || u.invited_by }))}</div>` : ""}
           </div>
           <div class="card-actions">
+            ${isAdmin ? `<span class="rem-count-box" title="${escapeHtml(uiT("users_rem_count_title"))}" aria-label="${escapeHtml(uiT("users_rem_count_title"))}: ${Number(u.reminders_count ?? 0)}">${Number(u.reminders_count ?? 0)}</span>` : ""}
             <button class="icon-btn js-u-edit" data-id="${u.user_id}" data-name="${escapeHtml(u.name)}" title="${escapeHtml(uiT("rename_title"))}">✏️</button>
             ${u.is_admin ? "" : `<button class="icon-btn js-u-del" data-id="${u.user_id}" data-name="${escapeHtml(u.name)}" title="${escapeHtml(uiT("delete_title"))}">🗑</button>`}
           </div>
@@ -661,11 +964,29 @@ async function renderSettings(signal = undefined, token = undefined) {
 
   const content = document.getElementById("content");
   const curLang = data.lang || currentUiLang;
+  const effTf = curLang === "en" && data.time_format === "12h" ? "12h" : "24h";
+  const is12h = effTf === "12h";
+
+  const localNow = new Date();
+  const deviceNowHhmm = `${pad2(localNow.getHours())}:${pad2(localNow.getMinutes())}`;
+
   const chips = data.presets.map((p) => `
     <button class="chip js-tz-btn ${p.offset_minutes === data.offset_minutes ? "active" : ""}" data-mins="${p.offset_minutes}">
       ${escapeHtml(p.label)}
     </button>
   `).join("");
+
+  const clockCardHtml = curLang === "en"
+    ? `
+      <div class="card">
+        <div class="card-dt">${escapeHtml(uiT("settings_clock_format"))}</div>
+        <div class="card-text">${escapeHtml(uiT("settings_clock_current", { mode: is12h ? uiT("clock_mode_12h") : uiT("clock_mode_24h") }))}</div>
+        <div class="row-actions">
+          <button id="toggleTimeFormatBtn" class="btn small" style="flex:1">${escapeHtml(uiT("btn_clock_toggle"))}</button>
+        </div>
+      </div>
+    `
+    : "";
 
   content.innerHTML = `
     <div class="card">
@@ -675,6 +996,7 @@ async function renderSettings(signal = undefined, token = undefined) {
         <button class="chip js-lang-btn ${curLang === "en" ? "active" : ""}" data-lang="en">🇬🇧 ENG</button>
       </div>
     </div>
+    ${clockCardHtml}
     <div class="card">
       <div class="card-dt">${escapeHtml(uiT("settings_bot_time"))}</div>
       <div class="card-text">${escapeHtml(data.current_dt)} — ${escapeHtml(data.tz_label)}</div>
@@ -684,9 +1006,9 @@ async function renderSettings(signal = undefined, token = undefined) {
     </div>
     <div class="card">
       <div class="card-dt">${escapeHtml(uiT("settings_sync_device"))}</div>
-      <label>${escapeHtml(uiT("lbl_enter_hhmm"))}</label>
-      <div class="grid2">
-        <input id="manualTimeInput" type="time" />
+      <label>${escapeHtml(is12h ? uiT("lbl_enter_hhmm_12h") : uiT("lbl_enter_hhmm"))}</label>
+      <div class="tz-manual-row ${is12h ? "tz-manual-row-12h" : ""}">
+        ${buildTimePickerHtml("manualTime", deviceNowHhmm, effTf)}
         <button id="manualTimeBtn" class="btn">${escapeHtml(uiT("btn_apply"))}</button>
       </div>
     </div>
@@ -721,6 +1043,31 @@ async function renderSettings(signal = undefined, token = undefined) {
     };
   });
 
+  const toggleClockBtn = document.getElementById("toggleTimeFormatBtn");
+  if (toggleClockBtn) {
+    let tfUpdating = false;
+    toggleClockBtn.onclick = async () => {
+      if (tfUpdating) return;
+      const nextFormat = is12h ? "24h" : "12h";
+      tfUpdating = true;
+      toggleClockBtn.disabled = true;
+      try {
+        await apiRequest("/api/settings/time-format", {
+          method: "POST",
+          body: JSON.stringify({ time_format: nextFormat }),
+        });
+        const modeLbl = nextFormat === "12h" ? uiT("clock_mode_12h") : uiT("clock_mode_24h");
+        showToast(uiT("toast_clock_updated", { mode: modeLbl }));
+        await renderCurrentTab();
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        tfUpdating = false;
+        if (document.body.contains(toggleClockBtn)) toggleClockBtn.disabled = false;
+      }
+    };
+  }
+
   let tzUpdating = false;
   async function submitTzUpdate(payload, successMsg, triggerBtn) {
     if (tzUpdating) return;
@@ -744,9 +1091,10 @@ async function renderSettings(signal = undefined, token = undefined) {
     submitTzUpdate({ offset_minutes: offsetMinutes }, uiT("toast_tz_device"), autoTzBtn);
   };
 
+  const manualTimePicker = bindTimePicker("manualTime", effTf);
   const manualTimeBtn = document.getElementById("manualTimeBtn");
   manualTimeBtn.onclick = () => {
-    const val = document.getElementById("manualTimeInput").value;
+    const val = manualTimePicker.getValue24();
     if (!val) return showToast(uiT("toast_enter_hhmm"));
     submitTzUpdate({ device_time: val }, uiT("toast_time_updated"), manualTimeBtn);
   };

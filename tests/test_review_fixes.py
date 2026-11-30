@@ -261,7 +261,8 @@ class ReviewFixesAsyncTests(unittest.IsolatedAsyncioTestCase):
         db = self.database
         await asyncio.gather(db.init_db(), db.init_db(), db.init_db())
         ids = set(await db.get_all_bot_user_ids())
-        self.assertTrue({1001, 2001, 2002}.issubset(ids))
+        expected_ids = set(self.config.ADMIN_IDS) | set(self.config.USER_IDS)
+        self.assertTrue(expected_ids.issubset(ids))
 
     # --- P3.17 + SEC-1: маскирование прокси и токена ---
     def test_p3_17_secrets_masking(self) -> None:
@@ -341,13 +342,141 @@ class ReviewFixesAsyncTests(unittest.IsolatedAsyncioTestCase):
         user = WebAppUser(user_id=1001, first_name="Admin", username="adm", is_admin=True, lang="ru")
         with patch("webapp.routes_settings.sync_chat_commands_from_webapp", new=AsyncMock()):
             res = await update_language(LangUpdateRequest(lang="en"), user)
-            self.assertEqual(res, {"ok": True, "lang": "en"})
+            self.assertEqual(res, {"ok": True, "lang": "en", "time_format": "24h"})
 
         self.assertEqual(await self.database.get_user_language(1001), "en")
         user_en = WebAppUser(user_id=1001, first_name="Admin", username="adm", is_admin=True, lang="en")
         settings_res = await get_settings(user_en)
         self.assertEqual(settings_res["lang"], "en")
         self.assertTrue(any(p["label"] == "Kamchatka (UTC+12)" for p in settings_res["presets"]))
+
+
+    async def test_time_format_toggle_and_ddmmyyyy_dates(self) -> None:
+        import i18n
+        from datetime import date, time as dt_time
+
+        # 1. Все даты строго в формате DD.MM.YYYY
+        sample_date = date(2026, 11, 29)
+        self.assertEqual(i18n.format_date_ddmmyyyy(sample_date), "29.11.2026")
+        self.assertEqual(i18n.format_full_date_human(sample_date, lang="ru"), "29.11.2026")
+        self.assertEqual(i18n.format_full_date_human(sample_date, lang="en"), "29.11.2026")
+        self.assertEqual(i18n.format_date_human(sample_date, 2026, lang="en"), "29.11.2026")
+        self.assertEqual(i18n.format_header_day(sample_date, lang="en"), "Sunday, 29.11.2026")
+        self.assertEqual(i18n.format_header_day(sample_date, lang="ru"), "воскресенье, 29.11.2026")
+        self.assertEqual(i18n.format_date_with_weekday(sample_date, lang="en"), "29.11.2026, Sunday")
+
+        # 2. 24h по умолчанию для ENG и RUS; 12h (AM/PM) работает только для ENG
+        self.assertEqual(i18n.format_time_value(dt_time(19, 5), "24h", "en"), "19:05")
+        self.assertEqual(i18n.format_time_value(dt_time(19, 5), "12h", "en"), "7:05 PM")
+        self.assertEqual(i18n.format_time_value(dt_time(0, 15), "12h", "en"), "12:15 AM")
+        self.assertEqual(i18n.format_time_value(dt_time(12, 0), "12h", "en"), "12:00 PM")
+        self.assertEqual(i18n.format_time_value(dt_time(19, 5), "12h", "ru"), "19:05")
+
+        # 3. В БД у нового пользователя формат времени по умолчанию 24h
+        db = self.database
+        await db.ensure_user_language(5001, "en-US")
+        self.assertEqual(await db.get_user_time_format(5001), "24h")
+        await db.ensure_user_language(5002, "ru-RU")
+        self.assertEqual(await db.get_user_time_format(5002), "24h")
+
+        # Переключение на 12h и обратно
+        self.assertEqual(await db.set_user_time_format(5001, "12h"), "12h")
+        self.assertEqual(await db.get_user_time_format(5001), "12h")
+
+        # 4. API endpoints Mini App (если fastapi доступен)
+        try:
+            from webapp.auth import WebAppUser
+            from webapp.routes_reminders import get_bootstrap
+            from webapp.routes_settings import get_settings, update_time_format
+            from webapp.schemas import TimeFormatUpdateRequest
+        except ImportError:
+            return
+
+        user_en = WebAppUser(
+            user_id=5001, first_name="Alex", username="alex", is_admin=False, lang="en", time_format="24h"
+        )
+        res_12 = await update_time_format(TimeFormatUpdateRequest(time_format="12h"), user_en)
+        self.assertEqual(res_12["time_format"], "12h")
+        self.assertTrue("AM" in res_12["current_dt"] or "PM" in res_12["current_dt"])
+
+        settings_en = await get_settings(user_en)
+        self.assertEqual(settings_en["time_format"], "12h")
+
+        # При переключении на RU эффективный формат всегда 24h
+        user_ru = WebAppUser(
+            user_id=5001, first_name="Alex", username="alex", is_admin=False, lang="ru", time_format="12h"
+        )
+        settings_ru = await get_settings(user_ru)
+        self.assertEqual(settings_ru["time_format"], "24h")
+        self.assertNotIn("AM", settings_ru["current_dt"])
+        self.assertNotIn("PM", settings_ru["current_dt"])
+
+        boot_en = await get_bootstrap(
+            WebAppUser(user_id=5001, first_name="Alex", username="alex", is_admin=False, lang="en", time_format="12h")
+        )
+        self.assertEqual(boot_en["time_format"], "12h")
+        self.assertRegex(boot_en["now"]["date_label"], r"^\d{2}\.\d{2}\.\d{4}$")
+
+
+    async def test_admin_users_reminder_counts_and_monday_calendar(self) -> None:
+        db = self.database
+        u_adm, u_one, u_two = 71001, 72001, 72002
+        await db.add_bot_user(u_adm, "TestAdmin")
+        await db.add_bot_user(u_one, "TestUser1", invited_by=u_adm)
+        await db.add_bot_user(u_two, "TestUser2", invited_by=u_one)
+
+        future1 = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=2)
+        future2 = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=3)
+        await db.create_reminder(u_adm, "Admin R1", future1, "once")
+        await db.create_reminder(u_adm, "Admin R2", future2, "once")
+        await db.create_reminder(u_one, "User1 R1", future1, "once")
+
+        counts = await db.get_active_reminders_count_map({u_adm, u_one, u_two})
+        self.assertEqual(counts.get(u_adm, 0), 2)
+        self.assertEqual(counts.get(u_one, 0), 1)
+        self.assertEqual(counts.get(u_two, 0), 0)
+
+        # Календарь бота начинается с понедельника в RU и EN
+        try:
+            from datetime import date as dt_date
+            from keyboards import build_calendar_kb
+
+            kb_en = build_calendar_kb(
+                2026, 11, dt_date(2026, 11, 1),
+                nav_prefix="n", ym_prefix="y", pick_prefix="p", back_callback="b", lang="en",
+            )
+            kb_ru = build_calendar_kb(
+                2026, 11, dt_date(2026, 11, 1),
+                nav_prefix="n", ym_prefix="y", pick_prefix="p", back_callback="b", lang="ru",
+            )
+            self.assertEqual(kb_en.inline_keyboard[1][0].text, "Mo")
+            self.assertEqual(kb_ru.inline_keyboard[1][0].text, "Пн")
+            # 1 ноября 2026 — воскресенье: должно стоять в 7-й колонке (индекс 6)
+            self.assertEqual(kb_en.inline_keyboard[2][6].text.strip("[]"), "𝟏")
+        except ImportError:
+            pass
+
+        # API /api/users: админ получает reminders_count, обычный пользователь — нет
+        try:
+            from webapp.auth import WebAppUser
+            from webapp.routes_users import list_users
+        except ImportError:
+            return
+
+        admin = WebAppUser(user_id=u_adm, first_name="Admin", username="adm", is_admin=True, lang="en")
+        admin_res = await list_users(admin)
+        self.assertTrue(admin_res["is_admin"])
+        by_id = {u["user_id"]: u for u in admin_res["all_access"]}
+        self.assertEqual(by_id[u_adm]["reminders_count"], 2)
+        self.assertEqual(by_id[u_one]["reminders_count"], 1)
+        self.assertEqual(by_id[u_two]["reminders_count"], 0)
+
+        regular = WebAppUser(user_id=u_one, first_name="U1", username="u1", is_admin=False, lang="en")
+        reg_res = await list_users(regular)
+        self.assertFalse(reg_res["is_admin"])
+        self.assertEqual(len(reg_res["invited_users"]), 1)
+        for u in reg_res["invited_users"]:
+            self.assertNotIn("reminders_count", u)
 
 if __name__ == "__main__":
     unittest.main()

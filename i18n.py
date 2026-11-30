@@ -1,7 +1,9 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 SUPPORTED_LANGS: tuple[str, ...] = ("ru", "en")
 DEFAULT_LANG = "ru"
+SUPPORTED_TIME_FORMATS: tuple[str, ...] = ("24h", "12h")
+DEFAULT_TIME_FORMAT = "24h"
 
 
 def normalize_lang(lang: str | None) -> str:
@@ -9,6 +11,20 @@ def normalize_lang(lang: str | None) -> str:
     if val in SUPPORTED_LANGS:
         return val
     return DEFAULT_LANG
+
+
+def normalize_time_format(time_format: str | None) -> str:
+    val = (time_format or "").strip().lower()
+    if val in SUPPORTED_TIME_FORMATS:
+        return val
+    return DEFAULT_TIME_FORMAT
+
+
+def effective_time_format(lang: str | None, time_format: str | None = DEFAULT_TIME_FORMAT) -> str:
+    """Возвращает фактический формат часов: 12h доступен только в английской версии; по умолчанию 24h."""
+    if normalize_lang(lang) == "en" and normalize_time_format(time_format) == "12h":
+        return "12h"
+    return "24h"
 
 
 def detect_language_from_code(language_code: str | None) -> str:
@@ -1117,33 +1133,58 @@ def get_snooze_label(interval_code: str, lang: str = DEFAULT_LANG) -> str:
     return table.get(interval_code, table["1d"])
 
 
+def format_date_ddmmyyyy(target_date: date) -> str:
+    return target_date.strftime("%d.%m.%Y")
+
+
+def format_time_value(
+    value: datetime | time,
+    time_format: str = DEFAULT_TIME_FORMAT,
+    lang: str = DEFAULT_LANG,
+) -> str:
+    if effective_time_format(lang, time_format) == "12h":
+        hour_24 = value.hour
+        ampm = "AM" if hour_24 < 12 else "PM"
+        hour_12 = hour_24 % 12 or 12
+        return f"{hour_12}:{value.minute:02d} {ampm}"
+    return value.strftime("%H:%M")
+
+
+def format_dt_ddmmyyyy_time(
+    value: datetime,
+    time_format: str = DEFAULT_TIME_FORMAT,
+    lang: str = DEFAULT_LANG,
+) -> str:
+    return f"{format_date_ddmmyyyy(value.date())} {format_time_value(value, time_format=time_format, lang=lang)}"
+
+
 def format_date_human(target_date: date, current_year: int, lang: str = DEFAULT_LANG) -> str:
-    norm = normalize_lang(lang)
-    month_str = MONTHS_GENITIVE[norm][target_date.month]
-    if target_date.year == current_year:
-        return f"{target_date.day} {month_str}"
-    return f"{target_date.day} {month_str} {target_date.year}"
+    return format_date_ddmmyyyy(target_date)
 
 
 def format_full_date_human(target_date: date, lang: str = DEFAULT_LANG) -> str:
-    norm = normalize_lang(lang)
-    return f"{target_date.day} {MONTHS_GENITIVE[norm][target_date.month]} {target_date.year}"
+    return format_date_ddmmyyyy(target_date)
 
 
 def format_date_with_weekday(target_date: date, lang: str = DEFAULT_LANG) -> str:
     norm = normalize_lang(lang)
-    return f"{target_date.strftime('%d.%m.%Y')}, {WEEKDAYS[norm][target_date.weekday()]}"
+    return f"{format_date_ddmmyyyy(target_date)}, {WEEKDAYS[norm][target_date.weekday()]}"
 
 
 def format_header_day(target_date: date, lang: str = DEFAULT_LANG) -> str:
     norm = normalize_lang(lang)
-    return f"{WEEKDAYS[norm][target_date.weekday()]}, {target_date.day} {MONTHS_GENITIVE[norm][target_date.month]}"
+    return f"{WEEKDAYS[norm][target_date.weekday()]}, {format_date_ddmmyyyy(target_date)}"
 
 
-def format_created_reminder_dt(local_dt: datetime, today: date, lang: str = DEFAULT_LANG) -> str:
+def format_created_reminder_dt(
+    local_dt: datetime,
+    today: date,
+    lang: str = DEFAULT_LANG,
+    time_format: str = DEFAULT_TIME_FORMAT,
+) -> str:
     norm = normalize_lang(lang)
     target_date = local_dt.date()
-    time_str = local_dt.strftime("%H:%M")
+    time_str = format_time_value(local_dt, time_format=time_format, lang=norm)
     if target_date == today:
         prefix = "Сегодня" if norm == "ru" else "Today"
         return f"{prefix}, {WEEKDAYS_ON_DAY[norm][target_date.weekday()]}, {time_str}"
@@ -1161,9 +1202,9 @@ def get_webapp_info_cards(
             {
                 "title": "📋 How to create a reminder",
                 "body": (
-                    "Tap «Create reminder», enter text, choose a quick time or date (or any date in the calendar), "
-                    "exact 24-hour time, and recurrence (once, daily, weekly, every 2 weeks, monthly, or yearly). "
-                    "Active reminders can be edited or deleted with instant undo."
+                    "Tap «Create reminder», enter text, choose a quick time or date (DD.MM.YYYY in the calendar), "
+                    "exact time (24-hour by default, or AM/PM via Settings), and recurrence (once, daily, weekly, "
+                    "every 2 weeks, monthly, or yearly). Active reminders can be edited or deleted with instant undo."
                 ),
             },
             {
@@ -1178,7 +1219,8 @@ def get_webapp_info_cards(
                 "title": "🕒 Choosing a timezone",
                 "body": (
                     "The server stores reminders in UTC. Set your timezone in «Settings» "
-                    "by syncing with your device, picking a city, or entering your local HH:MM time (24h), "
+                    "by syncing with your device, picking a city, or entering your local time "
+                    "(you can also toggle «AM/PM or 24-hour» clock format in Settings), "
                     "so notifications arrive strictly on time."
                 ),
             },

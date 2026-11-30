@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 RecurrenceCode = Literal["once", "daily", "weekly", "biweekly", "monthly", "yearly"]
 SnoozeInterval = Literal["5m", "30m", "1h", "1d"]
 LangCode = Literal["ru", "en"]
+TimeFormatCode = Literal["24h", "12h"]
 
 
 class ReminderCreateRequest(BaseModel):
@@ -59,3 +60,7 @@ class TzUpdateRequest(BaseModel):
 
 class LangUpdateRequest(BaseModel):
     lang: LangCode
+
+
+class TimeFormatUpdateRequest(BaseModel):
+    time_format: TimeFormatCode

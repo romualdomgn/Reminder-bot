@@ -21,10 +21,11 @@
 
 ## 🧠 Ключевые возможности
 
-### 1. Двуязычный интерфейс (RUS / ENG) и 24-часовой формат
+### 1. Двуязычный интерфейс (RUS / ENG), форматы часов и дат `DD.MM.YYYY`
 * **Автоопределение языка:** при первом обращении нового пользователя в чат-бот или Mini App язык интерфейса определяется автоматически по его `language_code` в Telegram (`ru*` → Русский, остальные → English, при отсутствии кода → Русский) и сохраняется в таблице `user_settings.language`.
-* **Переключение в настройках:** в разделе **«⚙️ Настройки»** (`/settings` → «🌐 Язык / Language») и на вкладке **«Настройки»** в Mini App можно в любой момент переключить язык (`🇷🇺 Русский` / `🇬🇧 English`). Смена языка мгновенно синхронизируется между чат-ботом, Mini App и описаниями slash-команд Telegram (`/start`, `/reminders`, `/notifications`, `/settings`, `/info`).
-* **Единый 24-часовой формат времени (`ЧЧ:ММ` / `HH:MM`)** используется для обоих языков.
+* **Переключение языка в настройках:** в разделе **«⚙️ Настройки»** (`/settings` → «🌐 Язык / Language») и на вкладке **«Настройки»** в Mini App можно в любой момент переключить язык (`🇷🇺 Русский` / `🇬🇧 English`). Смена языка мгновенно синхронизируется между чат-ботом, Mini App и описаниями slash-команд Telegram (`/start`, `/reminders`, `/notifications`, `/settings`, `/info`).
+* **Формат времени (по умолчанию 24-часовой для ENG и RUS):** для обоих языков по умолчанию используется **24-часовой формат (`HH:MM`)**, независимо от локали ОС устройства. В английской версии Mini App в разделе **«⚙️ Settings»** доступна кнопка **«AM/PM or 24-hour»** (хранится в `user_settings.time_format`, эндпоинт `POST /api/settings/time-format`), позволяющая переключаться между 24-часовым и 12-часовым (AM/PM) отображением и вводом времени.
+* **Единый формат дат `DD.MM.YYYY`:** все даты в интерфейсе (шапка часов, заголовки групп «Сегодня / Завтра», карточки напоминаний, выбор даты в форме создания/редактирования Mini App и списки пользователей) отображаются строго в формате **`DD.MM.YYYY`**.
 
 ### 2. Архитектура Single-Message UI и очистка чата (`/clear`)
 * В чат-режиме взаимодействие организовано внутри **одного главного сообщения-табло**, обновляемого на месте (`edit_message_text`).
@@ -36,7 +37,7 @@
 * Доступен всем зарегистрированным пользователям через кнопку **Mini App** (`MenuButtonWebApp`) и кнопку **«📱 Открыть Mini App»** в главном меню.
 * **Авторизация и безопасность:** каждый запрос к `/api/*` проверяет подпись Telegram `initData` (HMAC-SHA256, TTL 24 часа) и наличие пользователя в `bot_users`; ответы отдаются с заголовком `Content-Security-Policy` и отключённым кэшированием API; статика автоматически версионируется по SHA-256 хэшу (`?v=<hash>`).
 * **Навигация:** **«👥 Люди»**, **«🔔 Уведомл.»** (со счётчиком непрочитанных), **«📋 Напоминания»**, **«⚙️ Настройки»**, **«ℹ️ Инфо»**.
-* **Быстрый выбор времени и Rich-Text редактор:** в модальном окне создания/редактирования доступны кнопки **«⏱ Через 15 мин»**, **«⏱ Через час»**, **«🌆 Сегодня вечером»** (`19:00`, скрывается после 19:00) и **«🌅 Завтра утром»** (`09:00`), быстрые кнопки дат, форматирование (`B`, `I`, `U`, `S`, `code`, `spoiler`), защита от двойных кликов и устаревших ответов вкладок (`AbortController`).
+* **Календарь с понедельника, быстрый выбор времени и Rich-Text редактор:** в модальном окне создания/редактирования встроен собственный календарь (неделя всегда начинается с **понедельника** в RUS и ENG, даты в формате `DD.MM.YYYY`; при **редактировании** напоминания уже выбранный день подсвечивается **оранжевой рамкой**), кнопки **«⏱ Через 15 мин»**, **«⏱ Через час»**, **«🌆 Сегодня вечером»** (`19:00`/`7:00 PM`, скрывается после 19:00) и **«🌅 Завтра утром»** (`09:00`/`9:00 AM`), быстрые кнопки дат, форматирование (`B`, `I`, `U`, `S`, `code`, `spoiler`), защита от двойных кликов и устаревших ответов вкладок (`AbortController`).
 
 ### 4. Создание, редактирование, удаление и Undo напоминаний
 * Поддерживаются разовые и повторяющиеся напоминания (`daily`, `weekly`, `biweekly`, `monthly`, `yearly`), пересылка сообщений любых типов, календарь, двухшаговый выбор часа и барабан минут. Перед финальным сохранением в FSM и API время повторно проверяется на актуальность.
@@ -50,6 +51,7 @@
 
 ### 6. Пользователи (`/users`, `/user`) и часовые пояса (`/settings`)
 * Все участники могут приглашать новых пользователей по Telegram ID; администратору приходит алерт на его языке интерфейса.
+* В Mini App в разделе **«Люди» / «People»** администратор видит возле кнопки редактирования (`✏️`) компактный счётчик с количеством активных напоминаний каждого пользователя.
 * При удалении пользователя транзакционно очищаются `bot_users`, `reminders`, `pending_notifications`, `tracked_messages`, `user_settings`, `user_panels`, `deleted_reminders_undo` и кэши в памяти, а приглашённые им участники и поле `invited_by` сохраняются для истории администратора.
 * Часовые пояса используют фиксированный UTC-сдвиг (без сезонного DST): доступны пресеты от **London (UTC+1)** до **Камчатка (UTC+12)**, синхронизация с устройством и ручной ввод времени `ЧЧ:ММ`.
 
@@ -80,14 +82,14 @@
 ├── webapp/                     # Бэкенд и фронтенд Telegram Mini App
 │   ├── app.py                  # FastAPI, CSP, автоверсионирование статики, /health
 │   ├── auth.py                 # Проверка initData (HMAC-SHA256) и автоопределение языка
-│   ├── schemas.py              # Pydantic-схемы (включая нормализацию имени и LangUpdateRequest)
+│   ├── schemas.py              # Pydantic-схемы (нормализация имени, LangUpdateRequest, TimeFormatUpdateRequest)
 │   ├── grouping.py             # Двуязычная группировка напоминаний по горизонтам
 │   ├── html_sanitizer.py       # Санитизация Telegram HTML
 │   ├── tg_sync.py              # Асинхронный aiohttp/aiohttp-socks клиент синхронизации с Telegram API
 │   ├── routes_reminders.py
 │   ├── routes_notifications.py
 │   ├── routes_users.py
-│   ├── routes_settings.py      # /api/settings, /api/settings/tz, /api/settings/lang, /api/info
+│   ├── routes_settings.py      # /api/settings, /api/settings/tz, /api/settings/lang, /api/settings/time-format, /api/info
 │   └── static/                 # index.html, styles.css, i18n.js, api.js, editor.js, app.js
 ├── tests/
 │   └── test_review_fixes.py    # Автотесты (unittest) БД, конкурентных гонок, Undo, валидации и i18n
@@ -148,5 +150,5 @@ APP_GID=985
   cd /opt/reminder_bot
   sudo -u reminder_bot_user /opt/reminder_bot/venv/bin/python -m py_compile     bot.py config.py i18n.py database.py scheduler.py middlewares.py keyboards.py     handlers/*.py webapp/*.py tests/test_review_fixes.py
   sudo -u reminder_bot_user /opt/reminder_bot/venv/bin/python -m unittest discover -s tests -v
-  sudo docker compose exec reminder_app python -m unittest     tests.test_review_fixes.ReviewFixesAsyncTests.test_p1_5_patch_invalid_text_does_not_mutate_datetime     tests.test_review_fixes.ReviewFixesAsyncTests.test_i18n_webapp_lang_endpoint -v
+  sudo docker compose exec reminder_app python -m unittest     tests.test_review_fixes.ReviewFixesAsyncTests.test_p1_5_patch_invalid_text_does_not_mutate_datetime     tests.test_review_fixes.ReviewFixesAsyncTests.test_i18n_webapp_lang_endpoint tests.test_review_fixes.ReviewFixesAsyncTests.test_time_format_toggle_and_ddmmyyyy_dates tests.test_review_fixes.ReviewFixesAsyncTests.test_admin_users_reminder_counts_and_monday_calendar -v
   ```

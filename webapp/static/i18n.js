@@ -38,16 +38,20 @@ const UI_STRINGS = {
     qt_15m: "⏱ Через 15 мин",
     qt_1h: "⏱ Через час",
     qt_evening: "🌆 Сегодня вечером",
+    qt_evening_12h: "🌆 Сегодня вечером",
     qt_morning: "🌅 Завтра утром",
+    qt_morning_12h: "🌅 Завтра утром",
     toast_evening_passed: "Время 19:00 сегодня уже прошло",
+    toast_evening_passed_12h: "Время 19:00 сегодня уже прошло",
     lbl_quick_date: "Быстрый выбор даты",
     qd_today: "Сегодня",
     qd_tomorrow: "Завтра",
     qd_week: "Неделя",
     qd_month: "Месяц",
     qd_year: "Год",
-    lbl_date: "Дата",
-    lbl_time: "Время",
+    lbl_date: "Дата (ДД.ММ.ГГГГ)",
+    lbl_time: "Время (24ч)",
+    lbl_time_12h: "Время (24ч)",
     lbl_recurrence: "Периодичность",
     rec_once: "1️⃣ Один раз",
     rec_daily: "🔁 Каждый день",
@@ -78,6 +82,11 @@ const UI_STRINGS = {
     users_empty_user: "Вы пока не добавили других пользователей.",
     users_added_by: "Добавил: {inviter}",
     rename_title: "Переименовать",
+    users_rem_count_title: "Активные напоминания",
+    cal_prev_year: "Предыдущий год",
+    cal_prev_month: "Предыдущий месяц",
+    cal_next_month: "Следующий месяц",
+    cal_next_year: "Следующий год",
     subtab_all: "Все ({count})",
     subtab_my: "Мои ({count})",
     subtab_other: "От других ({count})",
@@ -102,9 +111,16 @@ const UI_STRINGS = {
     settings_bot_time: "🕒 Текущее время бота",
     btn_auto_tz: "📱 Взять пояс с устройства",
     settings_sync_device: "Синхронизация по времени устройства",
-    lbl_enter_hhmm: "Введите текущее время (ЧЧ:ММ)",
+    lbl_enter_hhmm: "Укажите текущее время (ЧЧ:ММ)",
+    lbl_enter_hhmm_12h: "Укажите текущее время (ЧЧ:ММ)",
     btn_apply: "Применить",
     settings_language: "🌐 Язык интерфейса / Language",
+    settings_clock_format: "🕐 Формат часов",
+    settings_clock_current: "Текущий режим: {mode}",
+    btn_clock_toggle: "AM/PM or 24-hour",
+    clock_mode_24h: "24-часовой (19:00)",
+    clock_mode_12h: "AM/PM (7:00 PM)",
+    toast_clock_updated: "Формат часов обновлён: {mode}",
     settings_timezones: "Часовые пояса",
     toast_tz_device: "Часовой пояс синхронизирован с устройством",
     toast_enter_hhmm: "Укажите время ЧЧ:ММ",
@@ -151,16 +167,20 @@ const UI_STRINGS = {
     qt_15m: "⏱ In 15 min",
     qt_1h: "⏱ In 1 hour",
     qt_evening: "🌆 Tonight (19:00)",
+    qt_evening_12h: "🌆 Tonight (7:00 PM)",
     qt_morning: "🌅 Tomorrow (09:00)",
+    qt_morning_12h: "🌅 Tomorrow (9:00 AM)",
     toast_evening_passed: "19:00 has already passed today",
+    toast_evening_passed_12h: "7:00 PM has already passed today",
     lbl_quick_date: "Quick date",
     qd_today: "Today",
     qd_tomorrow: "Tomorrow",
     qd_week: "Week",
     qd_month: "Month",
     qd_year: "Year",
-    lbl_date: "Date",
+    lbl_date: "Date (DD.MM.YYYY)",
     lbl_time: "Time (24h)",
+    lbl_time_12h: "Time (AM/PM)",
     lbl_recurrence: "Recurrence",
     rec_once: "1️⃣ Once",
     rec_daily: "🔁 Daily",
@@ -191,6 +211,11 @@ const UI_STRINGS = {
     users_empty_user: "You haven't invited any users yet.",
     users_added_by: "Invited by: {inviter}",
     rename_title: "Rename",
+    users_rem_count_title: "Active reminders",
+    cal_prev_year: "Previous year",
+    cal_prev_month: "Previous month",
+    cal_next_month: "Next month",
+    cal_next_year: "Next year",
     subtab_all: "All ({count})",
     subtab_my: "My ({count})",
     subtab_other: "Others ({count})",
@@ -215,12 +240,19 @@ const UI_STRINGS = {
     settings_bot_time: "🕒 Current bot time",
     btn_auto_tz: "📱 Sync with device timezone",
     settings_sync_device: "Sync by device time",
-    lbl_enter_hhmm: "Enter current time (HH:MM, 24h)",
+    lbl_enter_hhmm: "Enter current time (24h)",
+    lbl_enter_hhmm_12h: "Enter current time (AM/PM)",
     btn_apply: "Apply",
     settings_language: "🌐 Interface language / Язык",
+    settings_clock_format: "🕐 Clock format",
+    settings_clock_current: "Current: {mode}",
+    btn_clock_toggle: "AM/PM or 24-hour",
+    clock_mode_24h: "24-hour (19:00)",
+    clock_mode_12h: "AM/PM (7:00 PM)",
+    toast_clock_updated: "Clock format: {mode}",
     settings_timezones: "Timezones",
     toast_tz_device: "Timezone synced with device",
-    toast_enter_hhmm: "Enter time in HH:MM format",
+    toast_enter_hhmm: "Select current time",
     toast_time_updated: "Time updated",
     toast_tz_updated: "Timezone updated",
     toast_lang_updated: "Interface language updated",
@@ -228,8 +260,8 @@ const UI_STRINGS = {
 };
 
 function detectInitialLang() {
-  const tgCode = window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code || "";
-  if (tgCode && !tgCode.toLowerCase().startsWith("ru")) return "en";
+  const tgCode = (window.Telegram?.WebApp?.initDataUnsafe?.user?.language_code || "").trim().toLowerCase();
+  if (tgCode && !tgCode.startsWith("ru")) return "en";
   return "ru";
 }
 
@@ -250,4 +282,29 @@ function uiT(key, vars = null) {
     }
   }
   return text;
+}
+
+const CAL_MONTHS = {
+  ru: [
+    "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
+  ],
+  en: [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+  ],
+};
+
+// Неделя всегда начинается с понедельника (Пн..Вс / Mo..Su)
+const CAL_WEEKDAYS_MON = {
+  ru: ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
+  en: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+};
+
+function getCalMonths() {
+  return CAL_MONTHS[currentUiLang] || CAL_MONTHS.ru;
+}
+
+function getCalWeekdaysMon() {
+  return CAL_WEEKDAYS_MON[currentUiLang] || CAL_WEEKDAYS_MON.ru;
 }

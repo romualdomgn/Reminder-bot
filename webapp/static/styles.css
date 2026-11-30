@@ -285,3 +285,215 @@ textarea { min-height: 82px; resize: vertical; }
   box-shadow: 0 6px 20px rgba(0,0,0,0.35);
   font-size: 14px;
 }
+
+.dt-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.dt-grid.dt-grid-12h {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 460px) {
+  .dt-grid.dt-grid-12h {
+    grid-template-columns: 1fr 1.25fr;
+  }
+}
+
+.date-picker-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(128,128,128,0.28);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+}
+.date-picker-wrap:focus-within {
+  border-color: var(--btn);
+}
+.date-display {
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.date-ico {
+  font-size: 15px;
+  opacity: 0.8;
+  pointer-events: none;
+}
+.date-native-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.time-picker {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 4px;
+}
+.time-picker.time-picker-12h {
+  grid-template-columns: 1fr auto 1fr 1.1fr;
+}
+.time-sel {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.time-sep {
+  font-weight: 700;
+  color: var(--hint);
+  user-select: none;
+}
+
+.tz-manual-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: stretch;
+}
+.tz-manual-row.tz-manual-row-12h {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 440px) {
+  .tz-manual-row.tz-manual-row-12h {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.rem-count-box {
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(128,128,128,0.28);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.date-picker-wrap.open {
+  border-color: var(--btn);
+}
+
+.cal-popover {
+  margin-top: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(128,128,128,0.28);
+  background: var(--bg);
+}
+.cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.cal-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cal-nav-btn {
+  border: 1px solid rgba(128,128,128,0.28);
+  background: var(--sec);
+  color: var(--text);
+  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cal-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.cal-title {
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  flex: 1;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+.cal-wd {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hint);
+  padding: 4px 0;
+  user-select: none;
+}
+.cal-wd.cal-wknd {
+  color: var(--link);
+}
+.cal-empty {
+  height: 34px;
+}
+.cal-day {
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.cal-day.cal-wknd {
+  font-weight: 600;
+}
+.cal-day.is-today {
+  border-color: rgba(46, 166, 255, 0.55);
+  font-weight: 700;
+}
+.cal-day.is-selected {
+  background: var(--btn);
+  color: var(--btn-text);
+  border-color: var(--btn);
+  font-weight: 700;
+}
+.cal-day.is-edit-selected {
+  border: 2px solid #ff9800;
+  background: rgba(255, 152, 0, 0.16);
+  color: var(--text);
+  font-weight: 700;
+}
+.cal-day.is-past {
+  opacity: 0.32;
+  cursor: default;
+}

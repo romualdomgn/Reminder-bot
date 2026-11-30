@@ -4,10 +4,12 @@ from datetime import date, datetime, time, timedelta
 from database import format_recurrence_label
 from i18n import (
     DEFAULT_LANG,
+    DEFAULT_TIME_FORMAT,
     MONTHS_GENITIVE,
     WEEKDAYS,
     format_date_with_weekday as _i18n_format_date_with_weekday,
     format_header_day,
+    format_time_value,
     t,
 )
 from .html_sanitizer import sanitize_telegram_html, strip_html_for_ui
@@ -56,7 +58,13 @@ def get_group_header(
     return None
 
 
-def build_grouped_reminders(reminders: list, user_now: datetime, offset_mins: int, lang: str = DEFAULT_LANG) -> list[dict]:
+def build_grouped_reminders(
+    reminders: list,
+    user_now: datetime,
+    offset_mins: int,
+    lang: str = DEFAULT_LANG,
+    time_format: str = DEFAULT_TIME_FORMAT,
+) -> list[dict]:
     today = user_now.date()
     d_1m, d_3m, d_6m, d_12m = add_months(today, 1), add_months(today, 3), add_months(today, 6), add_months(today, 12)
     delta = timedelta(minutes=offset_mins)
@@ -79,12 +87,25 @@ def build_grouped_reminders(reminders: list, user_now: datetime, offset_mins: in
             current_group = {"title": header, "items": []}
             groups.append(current_group)
         days_diff = (td - today).days
-        time_str = local_dt.strftime("%H:%M")
-        dt_label = t(lang, "rem_at_time", time=time_str) if 0 <= days_diff <= 2 else t(lang, "rem_date_at_time", date=format_date_with_weekday(td, lang=lang), time=time_str)
+        canonical_time = local_dt.strftime("%H:%M")
+        display_time = format_time_value(local_dt, time_format=time_format, lang=lang)
+        dt_label = (
+            t(lang, "rem_at_time", time=display_time)
+            if 0 <= days_diff <= 2
+            else t(lang, "rem_date_at_time", date=format_date_with_weekday(td, lang=lang), time=display_time)
+        )
         rec_label = format_recurrence_label(r.recurrence, lang=lang) if r.recurrence != "once" else ""
         current_group["items"].append({
-            "id": r.id, "num": idx, "text": strip_html_for_ui(r.text), "text_html": sanitize_telegram_html(r.text),
-            "date": td.isoformat(), "time": time_str, "dt_label": dt_label, "recurrence": r.recurrence, "recurrence_label": rec_label,
+            "id": r.id,
+            "num": idx,
+            "text": strip_html_for_ui(r.text),
+            "text_html": sanitize_telegram_html(r.text),
+            "date": td.isoformat(),
+            "time": canonical_time,
+            "display_time": display_time,
+            "dt_label": dt_label,
+            "recurrence": r.recurrence,
+            "recurrence_label": rec_label,
         })
     return groups
 

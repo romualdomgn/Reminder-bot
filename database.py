@@ -22,11 +22,13 @@ from sqlalchemy.pool import NullPool
 
 from i18n import (
     DEFAULT_LANG,
+    DEFAULT_TIME_FORMAT,
     TZ_ABBR_MAPS,
     detect_language_from_code,
     format_recurrence_label as _i18n_format_recurrence_label,
     format_tz_label as _i18n_format_tz_label,
     normalize_lang,
+    normalize_time_format,
 )
 from config import (
     DATABASE_URL,
@@ -198,6 +200,9 @@ class UserSettings(Base):
         Integer, nullable=False, default=DEFAULT_TZ_OFFSET_HOURS * 60
     )
     language: Mapped[str | None] = mapped_column(String(8), nullable=True, default=None)
+    time_format: Mapped[str] = mapped_column(
+        String(8), nullable=False, default=DEFAULT_TIME_FORMAT
+    )
 
 
 class TrackedMessage(Base):
@@ -254,6 +259,9 @@ async def init_db() -> None:
                     await conn.exec_driver_sql(
                         "UPDATE user_settings SET language = 'ru' WHERE language IS NULL"
                     )
+                await _add_column_if_missing(
+                    conn, "user_settings", "time_format", "VARCHAR(8) NOT NULL DEFAULT '24h'"
+                )
                 await conn.exec_driver_sql(
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_rem_sched "
                     "ON pending_notifications (reminder_id, scheduled_at) "
@@ -1016,6 +1024,33 @@ async def ensure_user_language(user_id: int, language_code: str | None) -> str:
             return normalize_lang(existing or detected)
 
 
+async def get_user_time_format(user_id: int) -> str:
+    """Возвращает сохранённый формат времени ('24h' или '12h'); по умолчанию '24h'."""
+    async with async_session() as session:
+        fmt = await session.scalar(
+            select(UserSettings.time_format).where(UserSettings.user_id == user_id)
+        )
+        return normalize_time_format(fmt)
+
+
+async def set_user_time_format(user_id: int, time_format: str) -> str:
+    norm = normalize_time_format(time_format)
+    async with async_session() as session:
+        settings = await session.get(UserSettings, user_id)
+        if settings:
+            settings.time_format = norm
+        else:
+            session.add(
+                UserSettings(
+                    user_id=user_id,
+                    tz_offset_minutes=DEFAULT_TZ_OFFSET_HOURS * 60,
+                    time_format=norm,
+                )
+            )
+        await session.commit()
+    return norm
+
+
 
 def format_tz_label(offset_minutes: int, lang: str = DEFAULT_LANG) -> str:
     return _i18n_format_tz_label(offset_minutes, lang)
@@ -1197,6 +1232,25 @@ async def get_active_reminders(user_id: int) -> list:
         )
         result = await session.execute(stmt)
         return list(result.all())
+
+
+async def get_active_reminders_count_map(
+    user_ids: set[int] | list[int] | None = None,
+) -> dict[int, int]:
+    """Возвращает словарь {user_id: количество активных напоминаний}."""
+    async with async_session() as session:
+        stmt = (
+            select(Reminder.user_id, func.count(Reminder.id))
+            .where(Reminder.is_sent.is_(False))
+            .group_by(Reminder.user_id)
+        )
+        if user_ids is not None:
+            clean_ids = {int(uid) for uid in user_ids}
+            if not clean_ids:
+                return {}
+            stmt = stmt.where(Reminder.user_id.in_(clean_ids))
+        rows = await session.execute(stmt)
+        return {int(uid): int(cnt) for uid, cnt in rows.all()}
 
 
 async def get_reminder_by_id(user_id: int, reminder_id: int) -> Reminder | None:
