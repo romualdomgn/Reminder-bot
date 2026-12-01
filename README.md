@@ -37,6 +37,7 @@
 * Доступен всем зарегистрированным пользователям через кнопку **Mini App** (`MenuButtonWebApp`) и кнопку **«📱 Открыть Mini App»** в главном меню.
 * **Авторизация и безопасность:** каждый запрос к `/api/*` проверяет подпись Telegram `initData` (HMAC-SHA256, TTL 24 часа) и наличие пользователя в `bot_users`; ответы отдаются с заголовком `Content-Security-Policy` и отключённым кэшированием API; статика автоматически версионируется по SHA-256 хэшу (`?v=<hash>`).
 * **Навигация:** **«👥 Люди»**, **«🔔 Уведомл.»** (со счётчиком непрочитанных), **«📋 Напоминания»**, **«⚙️ Настройки»**, **«ℹ️ Инфо»**.
+* **Шрифт и размер текста в «Настройках»:** доступен выбор из 26 шрифтов (основные: Системный, Sans-Serif, Arial, Verdana, Times New Roman, Georgia, Tahoma, Trebuchet MS, Helvetica, Calibri, Cambria, Palatino, Garamond, Courier New, Monospace, Comic Sans; и современные веб-шрифты с кириллицей: Roboto, Inter, Open Sans, PT Sans, PT Serif, Montserrat, Ubuntu, Nunito, Merriweather, JetBrains Mono) и кнопки **`A−` / `A+`** с шагом **1 пункт** (диапазон `11–24`, сброс на `15`). Настройки сохраняются в SQLite (`user_settings.font_family`, `user_settings.font_size`, эндпоинт `POST /api/settings/appearance`) и кэшируются в `localStorage` для мгновенного применения.
 * **Календарь с понедельника, быстрый выбор времени и Rich-Text редактор:** в модальном окне создания/редактирования встроен собственный календарь (неделя всегда начинается с **понедельника** в RUS и ENG, даты в формате `DD.MM.YYYY`; при **редактировании** напоминания уже выбранный день подсвечивается **оранжевой рамкой**), кнопки **«⏱ Через 15 мин»**, **«⏱ Через час»**, **«🌆 Сегодня вечером»** (`19:00`/`7:00 PM`, скрывается после 19:00) и **«🌅 Завтра утром»** (`09:00`/`9:00 AM`), быстрые кнопки дат, форматирование (`B`, `I`, `U`, `S`, `code`, `spoiler`), защита от двойных кликов и устаревших ответов вкладок (`AbortController`).
 
 ### 4. Создание, редактирование, удаление и Undo напоминаний
@@ -82,14 +83,14 @@
 ├── webapp/                     # Бэкенд и фронтенд Telegram Mini App
 │   ├── app.py                  # FastAPI, CSP, автоверсионирование статики, /health
 │   ├── auth.py                 # Проверка initData (HMAC-SHA256) и автоопределение языка
-│   ├── schemas.py              # Pydantic-схемы (нормализация имени, LangUpdateRequest, TimeFormatUpdateRequest)
+│   ├── schemas.py              # Pydantic-схемы (нормализация имени, Lang/TimeFormat/AppearanceUpdateRequest)
 │   ├── grouping.py             # Двуязычная группировка напоминаний по горизонтам
 │   ├── html_sanitizer.py       # Санитизация Telegram HTML
 │   ├── tg_sync.py              # Асинхронный aiohttp/aiohttp-socks клиент синхронизации с Telegram API
 │   ├── routes_reminders.py
 │   ├── routes_notifications.py
 │   ├── routes_users.py
-│   ├── routes_settings.py      # /api/settings, /api/settings/tz, /api/settings/lang, /api/settings/time-format, /api/info
+│   ├── routes_settings.py      # /api/settings, /api/settings/tz, /api/settings/lang, /api/settings/time-format, /api/settings/appearance, /api/info
 │   └── static/                 # index.html, styles.css, i18n.js, api.js, editor.js, app.js
 ├── tests/
 │   └── test_review_fixes.py    # Автотесты (unittest) БД, конкурентных гонок, Undo, валидации и i18n
@@ -150,5 +151,5 @@ APP_GID=985
   cd /opt/reminder_bot
   sudo -u reminder_bot_user /opt/reminder_bot/venv/bin/python -m py_compile     bot.py config.py i18n.py database.py scheduler.py middlewares.py keyboards.py     handlers/*.py webapp/*.py tests/test_review_fixes.py
   sudo -u reminder_bot_user /opt/reminder_bot/venv/bin/python -m unittest discover -s tests -v
-  sudo docker compose exec reminder_app python -m unittest     tests.test_review_fixes.ReviewFixesAsyncTests.test_p1_5_patch_invalid_text_does_not_mutate_datetime     tests.test_review_fixes.ReviewFixesAsyncTests.test_i18n_webapp_lang_endpoint tests.test_review_fixes.ReviewFixesAsyncTests.test_time_format_toggle_and_ddmmyyyy_dates tests.test_review_fixes.ReviewFixesAsyncTests.test_admin_users_reminder_counts_and_monday_calendar -v
+  sudo docker compose exec reminder_app python -m unittest     tests.test_review_fixes.ReviewFixesAsyncTests.test_p1_5_patch_invalid_text_does_not_mutate_datetime     tests.test_review_fixes.ReviewFixesAsyncTests.test_i18n_webapp_lang_endpoint tests.test_review_fixes.ReviewFixesAsyncTests.test_time_format_toggle_and_ddmmyyyy_dates tests.test_review_fixes.ReviewFixesAsyncTests.test_admin_users_reminder_counts_and_monday_calendar tests.test_review_fixes.ReviewFixesAsyncTests.test_appearance_font_family_and_size -v
   ```

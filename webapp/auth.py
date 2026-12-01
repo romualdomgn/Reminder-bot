@@ -7,8 +7,21 @@ from urllib.parse import parse_qsl
 from fastapi import Header, HTTPException
 
 from config import BOT_TOKEN
-from database import ensure_user_language, get_user_time_format, is_admin_id, is_user_allowed
-from i18n import DEFAULT_LANG, DEFAULT_TIME_FORMAT, detect_language_from_code, t
+from database import (
+    ensure_user_language,
+    get_user_appearance,
+    get_user_time_format,
+    is_admin_id,
+    is_user_allowed,
+)
+from i18n import (
+    DEFAULT_FONT_FAMILY,
+    DEFAULT_FONT_SIZE,
+    DEFAULT_LANG,
+    DEFAULT_TIME_FORMAT,
+    detect_language_from_code,
+    t,
+)
 
 INIT_DATA_MAX_AGE_SECONDS = 86400
 
@@ -22,6 +35,8 @@ class WebAppUser:
     lang: str = DEFAULT_LANG
     language_code: str = ""
     time_format: str = DEFAULT_TIME_FORMAT
+    font_family: str = DEFAULT_FONT_FAMILY
+    font_size: int = DEFAULT_FONT_SIZE
 
 
 def _parse_and_verify_init_data(init_data: str) -> tuple[int, str, str, str]:
@@ -79,6 +94,7 @@ async def get_current_user(
         raise HTTPException(status_code=403, detail=t(detect_language_from_code(language_code), "access_denied"))
     lang = await ensure_user_language(uid, language_code)
     time_format = await get_user_time_format(uid)
+    font_family, font_size = await get_user_appearance(uid)
     return WebAppUser(
         user_id=uid,
         first_name=first_name,
@@ -87,4 +103,6 @@ async def get_current_user(
         lang=lang,
         language_code=language_code,
         time_format=time_format,
+        font_family=font_family,
+        font_size=font_size,
     )

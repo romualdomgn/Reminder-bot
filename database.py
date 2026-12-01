@@ -21,12 +21,16 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.pool import NullPool
 
 from i18n import (
+    DEFAULT_FONT_FAMILY,
+    DEFAULT_FONT_SIZE,
     DEFAULT_LANG,
     DEFAULT_TIME_FORMAT,
     TZ_ABBR_MAPS,
     detect_language_from_code,
     format_recurrence_label as _i18n_format_recurrence_label,
     format_tz_label as _i18n_format_tz_label,
+    normalize_font_family,
+    normalize_font_size,
     normalize_lang,
     normalize_time_format,
 )
@@ -203,6 +207,12 @@ class UserSettings(Base):
     time_format: Mapped[str] = mapped_column(
         String(8), nullable=False, default=DEFAULT_TIME_FORMAT
     )
+    font_family: Mapped[str] = mapped_column(
+        String(32), nullable=False, default=DEFAULT_FONT_FAMILY
+    )
+    font_size: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=DEFAULT_FONT_SIZE
+    )
 
 
 class TrackedMessage(Base):
@@ -261,6 +271,12 @@ async def init_db() -> None:
                     )
                 await _add_column_if_missing(
                     conn, "user_settings", "time_format", "VARCHAR(8) NOT NULL DEFAULT '24h'"
+                )
+                await _add_column_if_missing(
+                    conn, "user_settings", "font_family", f"VARCHAR(32) NOT NULL DEFAULT '{DEFAULT_FONT_FAMILY}'"
+                )
+                await _add_column_if_missing(
+                    conn, "user_settings", "font_size", f"INTEGER NOT NULL DEFAULT {DEFAULT_FONT_SIZE}"
                 )
                 await conn.exec_driver_sql(
                     "CREATE UNIQUE INDEX IF NOT EXISTS uq_pending_rem_sched "
@@ -1049,6 +1065,50 @@ async def set_user_time_format(user_id: int, time_format: str) -> str:
             )
         await session.commit()
     return norm
+
+
+async def get_user_appearance(user_id: int) -> tuple[str, int]:
+    """Возвращает (font_family, font_size) пользователя; по умолчанию ('system', 15)."""
+    async with async_session() as session:
+        row = (
+            await session.execute(
+                select(UserSettings.font_family, UserSettings.font_size).where(
+                    UserSettings.user_id == user_id
+                )
+            )
+        ).first()
+        if row is None:
+            return DEFAULT_FONT_FAMILY, DEFAULT_FONT_SIZE
+        return normalize_font_family(row[0]), normalize_font_size(row[1])
+
+
+async def set_user_appearance(
+    user_id: int,
+    font_family: str | None = None,
+    font_size: int | None = None,
+) -> tuple[str, int]:
+    async with async_session() as session:
+        settings = await session.get(UserSettings, user_id)
+        if settings:
+            if font_family is not None:
+                settings.font_family = normalize_font_family(font_family)
+            if font_size is not None:
+                settings.font_size = normalize_font_size(font_size)
+            res_font = normalize_font_family(settings.font_family)
+            res_size = normalize_font_size(settings.font_size)
+        else:
+            res_font = normalize_font_family(font_family)
+            res_size = normalize_font_size(font_size)
+            session.add(
+                UserSettings(
+                    user_id=user_id,
+                    tz_offset_minutes=DEFAULT_TZ_OFFSET_HOURS * 60,
+                    font_family=res_font,
+                    font_size=res_size,
+                )
+            )
+        await session.commit()
+    return res_font, res_size
 
 
 

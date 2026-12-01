@@ -1,3 +1,64 @@
+const DEFAULT_FONT_FAMILY = "system";
+const DEFAULT_FONT_SIZE = 15;
+const MIN_FONT_SIZE = 11;
+const MAX_FONT_SIZE = 24;
+const APPEARANCE_STORAGE_KEY = "reminder_app_appearance_v1";
+
+const FONT_CATALOG = [
+  { id: "system", group: "classic", labelKey: "font_system_label", stack: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' },
+  { id: "sans", group: "classic", label: "Sans-Serif (Sans)", stack: 'ui-sans-serif, "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif' },
+  { id: "arial", group: "classic", label: "Arial", stack: 'Arial, "Helvetica Neue", Helvetica, "Liberation Sans", sans-serif' },
+  { id: "verdana", group: "classic", label: "Verdana", stack: 'Verdana, Geneva, "DejaVu Sans", sans-serif' },
+  { id: "times", group: "classic", label: "Times New Roman", stack: '"Times New Roman", Times, "Liberation Serif", "DejaVu Serif", serif' },
+  { id: "georgia", group: "classic", label: "Georgia", stack: 'Georgia, Cambria, "Times New Roman", serif' },
+  { id: "tahoma", group: "classic", label: "Tahoma", stack: 'Tahoma, Verdana, "Segoe UI", sans-serif' },
+  { id: "trebuchet", group: "classic", label: "Trebuchet MS", stack: '"Trebuchet MS", "Gill Sans", "Segoe UI", sans-serif' },
+  { id: "helvetica", group: "classic", label: "Helvetica", stack: '"Helvetica Neue", Helvetica, Arial, sans-serif' },
+  { id: "calibri", group: "classic", label: "Calibri", stack: 'Calibri, "Carlito", "Segoe UI", Roboto, sans-serif' },
+  { id: "cambria", group: "classic", label: "Cambria", stack: 'Cambria, "Caladea", Georgia, serif' },
+  { id: "palatino", group: "classic", label: "Palatino", stack: '"Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif' },
+  { id: "garamond", group: "classic", label: "Garamond", stack: 'Garamond, "EB Garamond", Baskerville, Georgia, serif' },
+  { id: "courier", group: "classic", label: "Courier New", stack: '"Courier New", Courier, "Liberation Mono", monospace' },
+  { id: "monospace", group: "classic", label: "Monospace (Consolas / Menlo)", stack: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace' },
+  { id: "comic", group: "classic", label: "Comic Sans", stack: '"Comic Sans MS", "Chalkboard SE", "Marker Felt", cursive, sans-serif' },
+  { id: "roboto", group: "modern", label: "Roboto", stack: '"Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', gfont: "Roboto:wght@400;500;600;700" },
+  { id: "inter", group: "modern", label: "Inter", stack: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', gfont: "Inter:wght@400;500;600;700" },
+  { id: "open_sans", group: "modern", label: "Open Sans", stack: '"Open Sans", "Segoe UI", Roboto, sans-serif', gfont: "Open+Sans:wght@400;500;600;700" },
+  { id: "pt_sans", group: "modern", label: "PT Sans", stack: '"PT Sans", "Segoe UI", Arial, sans-serif', gfont: "PT+Sans:wght@400;700" },
+  { id: "pt_serif", group: "modern", label: "PT Serif", stack: '"PT Serif", Georgia, "Times New Roman", serif', gfont: "PT+Serif:wght@400;700" },
+  { id: "montserrat", group: "modern", label: "Montserrat", stack: '"Montserrat", "Segoe UI", sans-serif', gfont: "Montserrat:wght@400;500;600;700" },
+  { id: "ubuntu", group: "modern", label: "Ubuntu", stack: '"Ubuntu", "Segoe UI", sans-serif', gfont: "Ubuntu:wght@400;500;700" },
+  { id: "nunito", group: "modern", label: "Nunito", stack: '"Nunito", "Segoe UI", sans-serif', gfont: "Nunito:wght@400;600;700" },
+  { id: "merriweather", group: "modern", label: "Merriweather", stack: '"Merriweather", Georgia, serif', gfont: "Merriweather:wght@400;700" },
+  { id: "jetbrains_mono", group: "modern", label: "JetBrains Mono", stack: '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace', gfont: "JetBrains+Mono:wght@400;600;700" },
+];
+
+const _loadedWebFonts = new Set();
+
+function findFontOption(fontId) {
+  return FONT_CATALOG.find((f) => f.id === fontId) || FONT_CATALOG[0];
+}
+
+function getFontDisplayName(fontId) {
+  const opt = findFontOption(fontId);
+  return opt.labelKey ? uiT(opt.labelKey) : opt.label;
+}
+
+function clampFontSize(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return DEFAULT_FONT_SIZE;
+  return Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, Math.round(num)));
+}
+
+function ensureWebFontLoaded(fontObj) {
+  if (!fontObj?.gfont || _loadedWebFonts.has(fontObj.id)) return;
+  _loadedWebFonts.add(fontObj.id);
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = `https://fonts.googleapis.com/css2?family=${fontObj.gfont}&subset=cyrillic,latin&display=swap`;
+  document.head.appendChild(link);
+}
+
 const state = {
   tab: "reminders",
   userSubtab: "all_access",
@@ -6,7 +67,44 @@ const state = {
   usersData: null,
   renderToken: 0,
   abortCtrl: null,
+  appearance: {
+    font_family: DEFAULT_FONT_FAMILY,
+    font_size: DEFAULT_FONT_SIZE,
+  },
+  appearanceSaveTimer: null,
 };
+
+function applyAppearance(fontFamily, fontSize, persistLocal = true) {
+  const fontObj = findFontOption(fontFamily);
+  const safeSize = clampFontSize(fontSize);
+  ensureWebFontLoaded(fontObj);
+
+  state.appearance.font_family = fontObj.id;
+  state.appearance.font_size = safeSize;
+
+  const root = document.documentElement;
+  root.style.setProperty("--app-font", fontObj.stack);
+  root.style.setProperty("--font-size", `${safeSize}px`);
+  root.style.setProperty("--font-delta", `${safeSize - DEFAULT_FONT_SIZE}px`);
+
+  if (persistLocal) {
+    try {
+      localStorage.setItem(
+        APPEARANCE_STORAGE_KEY,
+        JSON.stringify({ font_family: fontObj.id, font_size: safeSize })
+      );
+    } catch (_) {}
+  }
+}
+
+function preloadCachedAppearance() {
+  try {
+    const raw = localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    applyAppearance(parsed?.font_family, parsed?.font_size, false);
+  } catch (_) {}
+}
 
 function getRecurrenceOptions() {
   return [
@@ -209,6 +307,9 @@ async function refreshBootstrap(signal = undefined) {
   if (data.lang) {
     setUiLang(data.lang);
     applyStaticTranslations();
+  }
+  if (data.font_family || data.font_size !== undefined) {
+    applyAppearance(data.font_family || state.appearance.font_family, data.font_size ?? state.appearance.font_size);
   }
   const dateLbl = data.now.date_label || data.now.date_ru || isoToDdmmyyyy(data.now.iso_date);
   document.getElementById("clockLine").textContent = `${uiT("now_prefix")} ${data.now.time}, ${dateLbl}`;
@@ -966,6 +1067,20 @@ async function renderSettings(signal = undefined, token = undefined) {
   const curLang = data.lang || currentUiLang;
   const effTf = curLang === "en" && data.time_format === "12h" ? "12h" : "24h";
   const is12h = effTf === "12h";
+  const curFont = data.font_family || state.appearance.font_family || DEFAULT_FONT_FAMILY;
+  const curSize = clampFontSize(data.font_size ?? state.appearance.font_size ?? DEFAULT_FONT_SIZE);
+  const minSize = Number(data.font_size_min ?? MIN_FONT_SIZE);
+  const maxSize = Number(data.font_size_max ?? MAX_FONT_SIZE);
+  const defSize = Number(data.font_size_default ?? DEFAULT_FONT_SIZE);
+  applyAppearance(curFont, curSize);
+
+  const classicFontOpts = FONT_CATALOG.filter((f) => f.group === "classic").map((f) => {
+    const lbl = f.labelKey ? uiT(f.labelKey) : f.label;
+    return `<option value="${f.id}" ${f.id === curFont ? "selected" : ""}>${escapeHtml(lbl)}</option>`;
+  }).join("");
+  const modernFontOpts = FONT_CATALOG.filter((f) => f.group === "modern").map((f) => {
+    return `<option value="${f.id}" ${f.id === curFont ? "selected" : ""}>${escapeHtml(f.label)}</option>`;
+  }).join("");
 
   const localNow = new Date();
   const deviceNowHhmm = `${pad2(localNow.getHours())}:${pad2(localNow.getMinutes())}`;
@@ -997,6 +1112,22 @@ async function renderSettings(signal = undefined, token = undefined) {
       </div>
     </div>
     ${clockCardHtml}
+    <div class="card">
+      <div class="card-dt">${escapeHtml(uiT("settings_appearance"))}</div>
+      <label for="fontFamilySelect">${escapeHtml(uiT("lbl_font_family"))}</label>
+      <select id="fontFamilySelect">
+        <optgroup label="${escapeHtml(uiT("font_group_classic"))}">${classicFontOpts}</optgroup>
+        <optgroup label="${escapeHtml(uiT("font_group_modern"))}">${modernFontOpts}</optgroup>
+      </select>
+      <label>${escapeHtml(uiT("lbl_font_size"))}</label>
+      <div class="font-size-bar">
+        <button type="button" id="fontSizeDecBtn" class="font-size-btn" title="${escapeHtml(uiT("btn_font_dec"))}" ${curSize <= minSize ? "disabled" : ""}>A−</button>
+        <span id="fontSizeVal" class="font-size-val">${curSize} ${escapeHtml(uiT("font_unit"))}</span>
+        <button type="button" id="fontSizeIncBtn" class="font-size-btn" title="${escapeHtml(uiT("btn_font_inc"))}" ${curSize >= maxSize ? "disabled" : ""}>A+</button>
+        <button type="button" id="fontSizeResetBtn" class="font-reset-btn" title="${escapeHtml(uiT("btn_font_reset"))}" ${curSize === defSize ? "disabled" : ""}>↺</button>
+      </div>
+      <div class="font-preview">${escapeHtml(uiT("font_preview_sample"))}</div>
+    </div>
     <div class="card">
       <div class="card-dt">${escapeHtml(uiT("settings_bot_time"))}</div>
       <div class="card-text">${escapeHtml(data.current_dt)} — ${escapeHtml(data.tz_label)}</div>
@@ -1065,6 +1196,80 @@ async function renderSettings(signal = undefined, token = undefined) {
         tfUpdating = false;
         if (document.body.contains(toggleClockBtn)) toggleClockBtn.disabled = false;
       }
+    };
+  }
+
+  const fontSelectEl = document.getElementById("fontFamilySelect");
+  const fontDecBtn = document.getElementById("fontSizeDecBtn");
+  const fontIncBtn = document.getElementById("fontSizeIncBtn");
+  const fontResetBtn = document.getElementById("fontSizeResetBtn");
+  const fontValEl = document.getElementById("fontSizeVal");
+
+  function syncFontSizeControls() {
+    const sz = state.appearance.font_size;
+    if (fontValEl) fontValEl.textContent = `${sz} ${uiT("font_unit")}`;
+    if (fontDecBtn) fontDecBtn.disabled = sz <= minSize;
+    if (fontIncBtn) fontIncBtn.disabled = sz >= maxSize;
+    if (fontResetBtn) fontResetBtn.disabled = sz === defSize;
+  }
+
+  function scheduleSaveAppearance(showToastKind = "") {
+    clearTimeout(state.appearanceSaveTimer);
+    state.appearanceSaveTimer = setTimeout(async () => {
+      const payload = {
+        font_family: state.appearance.font_family,
+        font_size: state.appearance.font_size,
+      };
+      try {
+        await apiRequest("/api/settings/appearance", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        if (state.bootstrap) {
+          state.bootstrap.font_family = payload.font_family;
+          state.bootstrap.font_size = payload.font_size;
+        }
+        if (showToastKind === "font") {
+          showToast(uiT("toast_font_updated", { font: getFontDisplayName(payload.font_family) }));
+        } else if (showToastKind === "size") {
+          showToast(uiT("toast_font_size_updated", { size: payload.font_size, unit: uiT("font_unit") }));
+        }
+      } catch (err) {
+        showToast(err.message);
+      }
+    }, showToastKind === "font" ? 0 : 250);
+  }
+
+  if (fontSelectEl) {
+    fontSelectEl.onchange = () => {
+      applyAppearance(fontSelectEl.value, state.appearance.font_size);
+      scheduleSaveAppearance("font");
+    };
+  }
+  if (fontDecBtn) {
+    fontDecBtn.onclick = () => {
+      const next = Math.max(minSize, state.appearance.font_size - 1);
+      if (next === state.appearance.font_size) return;
+      applyAppearance(state.appearance.font_family, next);
+      syncFontSizeControls();
+      scheduleSaveAppearance("size");
+    };
+  }
+  if (fontIncBtn) {
+    fontIncBtn.onclick = () => {
+      const next = Math.min(maxSize, state.appearance.font_size + 1);
+      if (next === state.appearance.font_size) return;
+      applyAppearance(state.appearance.font_family, next);
+      syncFontSizeControls();
+      scheduleSaveAppearance("size");
+    };
+  }
+  if (fontResetBtn) {
+    fontResetBtn.onclick = () => {
+      if (state.appearance.font_size === defSize) return;
+      applyAppearance(state.appearance.font_family, defSize);
+      syncFontSizeControls();
+      scheduleSaveAppearance("size");
     };
   }
 
@@ -1149,6 +1354,7 @@ document.querySelectorAll(".tab").forEach((t) => {
 
 document.getElementById("refreshBtn").onclick = () => renderCurrentTab();
 
+preloadCachedAppearance();
 setUiLang(currentUiLang);
 applyStaticTranslations();
 renderCurrentTab();

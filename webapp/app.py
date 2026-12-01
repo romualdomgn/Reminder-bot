@@ -19,7 +19,8 @@ _ASSET_CACHE: dict[str, object] = {"mtime": -1.0, "version": "1"}
 CSP_POLICY = (
     "default-src 'self'; "
     "script-src 'self' https://telegram.org; "
-    "style-src 'self' 'unsafe-inline'; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src 'self' data: https://fonts.gstatic.com; "
     "img-src 'self' data:; "
     "connect-src 'self'"
 )

@@ -4,6 +4,38 @@ SUPPORTED_LANGS: tuple[str, ...] = ("ru", "en")
 DEFAULT_LANG = "ru"
 SUPPORTED_TIME_FORMATS: tuple[str, ...] = ("24h", "12h")
 DEFAULT_TIME_FORMAT = "24h"
+SUPPORTED_FONT_FAMILIES: tuple[str, ...] = (
+    "system",
+    "sans",
+    "arial",
+    "verdana",
+    "times",
+    "georgia",
+    "tahoma",
+    "trebuchet",
+    "helvetica",
+    "calibri",
+    "cambria",
+    "palatino",
+    "garamond",
+    "courier",
+    "monospace",
+    "comic",
+    "roboto",
+    "inter",
+    "open_sans",
+    "pt_sans",
+    "pt_serif",
+    "montserrat",
+    "ubuntu",
+    "nunito",
+    "merriweather",
+    "jetbrains_mono",
+)
+DEFAULT_FONT_FAMILY = "system"
+DEFAULT_FONT_SIZE = 15
+MIN_FONT_SIZE = 11
+MAX_FONT_SIZE = 24
 
 
 def normalize_lang(lang: str | None) -> str:
@@ -18,6 +50,23 @@ def normalize_time_format(time_format: str | None) -> str:
     if val in SUPPORTED_TIME_FORMATS:
         return val
     return DEFAULT_TIME_FORMAT
+
+
+def normalize_font_family(font_family: str | None) -> str:
+    val = (font_family or "").strip().lower()
+    if val in SUPPORTED_FONT_FAMILIES:
+        return val
+    return DEFAULT_FONT_FAMILY
+
+
+def normalize_font_size(font_size: int | None) -> int:
+    if font_size is None:
+        return DEFAULT_FONT_SIZE
+    try:
+        val = int(font_size)
+    except (TypeError, ValueError):
+        return DEFAULT_FONT_SIZE
+    return max(MIN_FONT_SIZE, min(MAX_FONT_SIZE, val))
 
 
 def effective_time_format(lang: str | None, time_format: str | None = DEFAULT_TIME_FORMAT) -> str:
@@ -622,6 +671,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "api_bad_time_hhmm": "Введите время в формате ЧЧ:ММ",
         "api_bad_time_range": "Некорректное время (00:00–23:59)",
         "api_tz_payload_missing": "Укажите offset_minutes или device_time",
+        "api_appearance_payload_missing": "Укажите font_family или font_size",
         "api_user_exists": "Пользователь {uid} уже существует",
         "api_user_exists_short": "Такой пользователь уже существует",
         "api_user_not_found": "Пользователь не найден",
@@ -1083,6 +1133,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "api_bad_time_hhmm": "Enter time in HH:MM format (24h)",
         "api_bad_time_range": "Invalid time (00:00–23:59)",
         "api_tz_payload_missing": "Provide offset_minutes or device_time",
+        "api_appearance_payload_missing": "Provide font_family or font_size",
         "api_user_exists": "User {uid} already exists",
         "api_user_exists_short": "This user already exists",
         "api_user_not_found": "User not found",

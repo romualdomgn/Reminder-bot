@@ -478,5 +478,77 @@ class ReviewFixesAsyncTests(unittest.IsolatedAsyncioTestCase):
         for u in reg_res["invited_users"]:
             self.assertNotIn("reminders_count", u)
 
+
+    async def test_appearance_font_family_and_size(self) -> None:
+        import i18n
+        from pydantic import ValidationError
+        from webapp.schemas import AppearanceUpdateRequest
+
+        # 1. Нормализация и граничные значения
+        self.assertEqual(i18n.normalize_font_family("verdana"), "verdana")
+        self.assertEqual(i18n.normalize_font_family("ARIAL"), "arial")
+        self.assertEqual(i18n.normalize_font_family("times"), "times")
+        self.assertEqual(i18n.normalize_font_family("sans"), "sans")
+        self.assertEqual(i18n.normalize_font_family("unknown_font"), "system")
+        self.assertEqual(i18n.normalize_font_size(None), 15)
+        self.assertEqual(i18n.normalize_font_size(5), i18n.MIN_FONT_SIZE)
+        self.assertEqual(i18n.normalize_font_size(99), i18n.MAX_FONT_SIZE)
+
+        # 2. Pydantic-валидация
+        req_ok = AppearanceUpdateRequest(font_family="verdana", font_size=16)
+        self.assertEqual(req_ok.font_family, "verdana")
+        self.assertEqual(req_ok.font_size, 16)
+        with self.assertRaises(ValidationError):
+            AppearanceUpdateRequest(font_family="comic_invalid")
+        with self.assertRaises(ValidationError):
+            AppearanceUpdateRequest(font_size=i18n.MIN_FONT_SIZE - 1)
+        with self.assertRaises(ValidationError):
+            AppearanceUpdateRequest(font_size=i18n.MAX_FONT_SIZE + 1)
+
+        # 3. Хранение в БД (дефолт system / 15 и шаг +/- 1)
+        db = self.database
+        uid = 73001
+        self.assertEqual(await db.get_user_appearance(uid), ("system", 15))
+        self.assertEqual(await db.set_user_appearance(uid, font_family="verdana"), ("verdana", 15))
+        self.assertEqual(await db.set_user_appearance(uid, font_size=16), ("verdana", 16))
+        self.assertEqual(await db.set_user_appearance(uid, font_size=15), ("verdana", 15))
+        self.assertEqual(await db.get_user_appearance(uid), ("verdana", 15))
+
+        # 4. API endpoints Mini App (если fastapi доступен)
+        try:
+            from fastapi import HTTPException
+            from webapp.auth import WebAppUser
+            from webapp.routes_reminders import get_bootstrap
+            from webapp.routes_settings import get_settings, update_appearance
+        except ImportError:
+            return
+
+        user = WebAppUser(
+            user_id=uid, first_name="FontUser", username="fontu", is_admin=False, lang="ru",
+            font_family="system", font_size=15,
+        )
+        with self.assertRaises(HTTPException) as ctx:
+            await update_appearance(AppearanceUpdateRequest(), user)
+        self.assertEqual(ctx.exception.status_code, 400)
+
+        res1 = await update_appearance(AppearanceUpdateRequest(font_family="times", font_size=17), user)
+        self.assertEqual(res1, {"ok": True, "font_family": "times", "font_size": 17})
+
+        res2 = await update_appearance(AppearanceUpdateRequest(font_size=18), user)
+        self.assertEqual(res2, {"ok": True, "font_family": "times", "font_size": 18})
+
+        settings_res = await get_settings(user)
+        self.assertEqual(settings_res["font_family"], "times")
+        self.assertEqual(settings_res["font_size"], 18)
+
+        boot_res = await get_bootstrap(
+            WebAppUser(
+                user_id=uid, first_name="FontUser", username="fontu", is_admin=False, lang="ru",
+                font_family="times", font_size=18,
+            )
+        )
+        self.assertEqual(boot_res["font_family"], "times")
+        self.assertEqual(boot_res["font_size"], 18)
+
 if __name__ == "__main__":
     unittest.main()

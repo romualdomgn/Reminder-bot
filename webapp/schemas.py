@@ -1,11 +1,41 @@
 from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
+from i18n import MAX_FONT_SIZE, MIN_FONT_SIZE
+
 
 RecurrenceCode = Literal["once", "daily", "weekly", "biweekly", "monthly", "yearly"]
 SnoozeInterval = Literal["5m", "30m", "1h", "1d"]
 LangCode = Literal["ru", "en"]
 TimeFormatCode = Literal["24h", "12h"]
+FontFamilyCode = Literal[
+    "system",
+    "sans",
+    "arial",
+    "verdana",
+    "times",
+    "georgia",
+    "tahoma",
+    "trebuchet",
+    "helvetica",
+    "calibri",
+    "cambria",
+    "palatino",
+    "garamond",
+    "courier",
+    "monospace",
+    "comic",
+    "roboto",
+    "inter",
+    "open_sans",
+    "pt_sans",
+    "pt_serif",
+    "montserrat",
+    "ubuntu",
+    "nunito",
+    "merriweather",
+    "jetbrains_mono",
+]
 
 
 class ReminderCreateRequest(BaseModel):
@@ -64,3 +94,8 @@ class LangUpdateRequest(BaseModel):
 
 class TimeFormatUpdateRequest(BaseModel):
     time_format: TimeFormatCode
+
+
+class AppearanceUpdateRequest(BaseModel):
+    font_family: FontFamilyCode | None = None
+    font_size: int | None = Field(default=None, ge=MIN_FONT_SIZE, le=MAX_FONT_SIZE)

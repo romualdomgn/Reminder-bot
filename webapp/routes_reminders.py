@@ -55,6 +55,8 @@ async def get_bootstrap(user: WebAppUser = Depends(get_current_user)) -> dict:
         "lang": user.lang,
         "time_format": eff_tf,
         "raw_time_format": user.time_format,
+        "font_family": user.font_family,
+        "font_size": user.font_size,
         "user": {"id": user.user_id, "first_name": user.first_name, "username": user.username, "is_admin": user.is_admin},
         "now": {
             "time": format_time_value(user_now, time_format=eff_tf, lang=user.lang),

@@ -5,13 +5,18 @@ from fastapi import APIRouter, Depends, HTTPException
 from config import ADMIN_TG_USERNAME, REPOSITORY_URL, get_app_version_info
 from database import (
     format_tz_label,
+    get_user_appearance,
     get_user_now,
     get_user_time_format,
+    set_user_appearance,
     set_user_language,
     set_user_offset_minutes,
     set_user_time_format,
 )
 from i18n import (
+    DEFAULT_FONT_SIZE,
+    MAX_FONT_SIZE,
+    MIN_FONT_SIZE,
     effective_time_format,
     format_dt_ddmmyyyy_time,
     get_tz_presets,
@@ -19,7 +24,12 @@ from i18n import (
     t,
 )
 from .auth import WebAppUser, get_current_user
-from .schemas import LangUpdateRequest, TimeFormatUpdateRequest, TzUpdateRequest
+from .schemas import (
+    AppearanceUpdateRequest,
+    LangUpdateRequest,
+    TimeFormatUpdateRequest,
+    TzUpdateRequest,
+)
 from .tg_sync import sync_chat_commands_from_webapp
 
 router = APIRouter(prefix="/api", tags=["settings"])
@@ -31,10 +41,16 @@ async def get_settings(user: WebAppUser = Depends(get_current_user)) -> dict:
     user_now, offset_mins = await get_user_now(user.user_id)
     raw_tf = await get_user_time_format(user.user_id)
     eff_tf = effective_time_format(user.lang, raw_tf)
+    font_family, font_size = await get_user_appearance(user.user_id)
     return {
         "lang": user.lang,
         "time_format": eff_tf,
         "raw_time_format": raw_tf,
+        "font_family": font_family,
+        "font_size": font_size,
+        "font_size_min": MIN_FONT_SIZE,
+        "font_size_max": MAX_FONT_SIZE,
+        "font_size_default": DEFAULT_FONT_SIZE,
         "current_dt": format_dt_ddmmyyyy_time(user_now, time_format=eff_tf, lang=user.lang),
         "offset_minutes": offset_mins,
         "tz_label": format_tz_label(offset_mins, lang=user.lang),
@@ -67,6 +83,28 @@ async def update_time_format(
         "time_format": eff_tf,
         "raw_time_format": saved,
         "current_dt": format_dt_ddmmyyyy_time(user_now, time_format=eff_tf, lang=user.lang),
+    }
+
+
+@router.post("/settings/appearance")
+async def update_appearance(
+    payload: AppearanceUpdateRequest,
+    user: WebAppUser = Depends(get_current_user),
+) -> dict:
+    if payload.font_family is None and payload.font_size is None:
+        raise HTTPException(
+            status_code=400,
+            detail=t(user.lang, "api_appearance_payload_missing"),
+        )
+    saved_font, saved_size = await set_user_appearance(
+        user.user_id,
+        font_family=payload.font_family,
+        font_size=payload.font_size,
+    )
+    return {
+        "ok": True,
+        "font_family": saved_font,
+        "font_size": saved_size,
     }
 
 
