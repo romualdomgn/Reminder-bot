@@ -13,6 +13,8 @@ const UI_STRINGS = {
     err_load_failed: "Ошибка загрузки",
     err_network: "Ошибка сети. Проверьте подключение и попробуйте снова.",
     err_server: "Ошибка сервера ({status})",
+    err_tunnel_530: "Нет связи с сервером через Cloudflare Tunnel (ошибка 530). Проверьте контейнер tunnel на VPS и повторите попытку.",
+    btn_retry: "↻ Повторить",
     err_action_failed: "Не удалось выполнить действие",
 
     btn_create_rem: "➕ Создать напоминание",
@@ -155,6 +157,8 @@ const UI_STRINGS = {
     err_load_failed: "Loading error",
     err_network: "Network error. Check your connection and try again.",
     err_server: "Server error ({status})",
+    err_tunnel_530: "Cannot reach the server via Cloudflare Tunnel (error 530). Check the tunnel container on VPS and try again.",
+    btn_retry: "↻ Retry",
     err_action_failed: "Action failed",
 
     btn_create_rem: "➕ Create reminder",

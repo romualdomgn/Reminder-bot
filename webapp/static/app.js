@@ -343,8 +343,14 @@ async function renderCurrentTab() {
     else if (targetTab === "info") await renderInfo(ctrl.signal, token);
   } catch (err) {
     if (err?.name === "AbortError" || !isTokenActive(token)) return;
-    const title = err?.status === 401 || err?.status === 403 ? uiT("err_access_restricted") : uiT("err_load_failed");
-    content.innerHTML = `<div class="card"><b>${escapeHtml(title)}</b><div class="card-text">${escapeHtml(err.message)}</div></div>`;
+    const isAuthErr = err?.status === 401 || err?.status === 403;
+    const title = isAuthErr ? uiT("err_access_restricted") : uiT("err_load_failed");
+    const retryHtml = isAuthErr
+      ? ""
+      : `<div class="row-actions"><button type="button" id="retryLoadBtn" class="btn small">${escapeHtml(uiT("btn_retry"))}</button></div>`;
+    content.innerHTML = `<div class="card"><b>${escapeHtml(title)}</b><div class="card-text">${escapeHtml(err.message)}</div>${retryHtml}</div>`;
+    const retryBtn = document.getElementById("retryLoadBtn");
+    if (retryBtn) retryBtn.onclick = () => renderCurrentTab();
   }
 }
 

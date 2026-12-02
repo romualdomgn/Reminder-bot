@@ -35,8 +35,8 @@
 
 ### 3. Telegram Mini App
 * Доступен всем зарегистрированным пользователям через кнопку **Mini App** (`MenuButtonWebApp`) и кнопку **«📱 Открыть Mini App»** в главном меню.
-* **Авторизация и безопасность:** каждый запрос к `/api/*` проверяет подпись Telegram `initData` (HMAC-SHA256, TTL 24 часа) и наличие пользователя в `bot_users`; ответы отдаются с заголовком `Content-Security-Policy` и отключённым кэшированием API; статика автоматически версионируется по SHA-256 хэшу (`?v=<hash>`).
-* **Навигация:** **«👥 Люди»**, **«🔔 Уведомл.»** (со счётчиком непрочитанных), **«📋 Напоминания»**, **«⚙️ Настройки»**, **«ℹ️ Инфо»**.
+* **Авторизация и безопасность:** каждый запрос к `/api/*` проверяет подпись Telegram `initData` (HMAC-SHA256, TTL 24 часа) и наличие пользователя в `bot_users`; ответы отдаются с заголовком `Content-Security-Policy` и отключённым кэшированием API; статика автоматически версионируется по SHA-256 хэшу (`?v=<hash>`). При кратковременных сбоях сети или Cloudflare Tunnel (`502/503/504/530`) GET-запросы автоматически повторяются 1 раз, а на карточке ошибки выводится понятное описание и кнопка **«↻ Повторить»**.
+* **Навигация:** **«👥 Люди»**, **«🔔 Уведомл.»** (со счётчиком непрочитанных), **«📋 Напоминания»** (компактные значки редактирования и удаления `23×23 px` на карточках), **«⚙️ Настройки»**, **«ℹ️ Инфо»**.
 * **Шрифт и размер текста в «Настройках»:** доступен выбор из 26 шрифтов (основные: Системный, Sans-Serif, Arial, Verdana, Times New Roman, Georgia, Tahoma, Trebuchet MS, Helvetica, Calibri, Cambria, Palatino, Garamond, Courier New, Monospace, Comic Sans; и современные веб-шрифты с кириллицей: Roboto, Inter, Open Sans, PT Sans, PT Serif, Montserrat, Ubuntu, Nunito, Merriweather, JetBrains Mono) и кнопки **`A−` / `A+`** с шагом **1 пункт** (диапазон `11–24`, сброс на `15`). Настройки сохраняются в SQLite (`user_settings.font_family`, `user_settings.font_size`, эндпоинт `POST /api/settings/appearance`) и кэшируются в `localStorage` для мгновенного применения.
 * **Календарь с понедельника, быстрый выбор времени и Rich-Text редактор:** в модальном окне создания/редактирования встроен собственный календарь (неделя всегда начинается с **понедельника** в RUS и ENG, даты в формате `DD.MM.YYYY`; при **редактировании** напоминания уже выбранный день подсвечивается **оранжевой рамкой**), кнопки **«⏱ Через 15 мин»**, **«⏱ Через час»**, **«🌆 Сегодня вечером»** (`19:00`/`7:00 PM`, скрывается после 19:00) и **«🌅 Завтра утром»** (`09:00`/`9:00 AM`), быстрые кнопки дат, форматирование (`B`, `I`, `U`, `S`, `code`, `spoiler`), защита от двойных кликов и устаревших ответов вкладок (`AbortController`).
 
@@ -95,7 +95,7 @@
 ├── tests/
 │   └── test_review_fixes.py    # Автотесты (unittest) БД, конкурентных гонок, Undo, валидации и i18n
 ├── Dockerfile
-├── docker-compose.yml          # Сервисы reminder_app (порт 8000 внутри сети) и tunnel (cloudflared)
+├── docker-compose.yml          # Сервисы reminder_app (порт 8000 внутри сети) и tunnel (cloudflared, HTTP/2)
 ├── requirements.txt            # Зависимости чат-бота (venv / systemd)
 ├── requirements-webapp.txt     # Зависимости Mini App (FastAPI, Uvicorn, aiohttp, aiohttp-socks, SQLAlchemy)
 ├── reminder_bot.service        # Конфигурация службы systemd
@@ -145,6 +145,7 @@ APP_GID=985
   sudo docker compose logs -f reminder_app tunnel
   sudo docker compose up -d --force-recreate reminder_app   # после правки .env
   sudo docker compose up -d --build reminder_app            # после правки requirements-webapp.txt / Dockerfile
+  sudo docker compose up -d --force-recreate tunnel         # пересоздать Cloudflare Tunnel (HTTP/2 вместо QUIC)
   ```
 * **Проверка синтаксиса и запуск автотестов (работают во временной БД):**
   ```bash

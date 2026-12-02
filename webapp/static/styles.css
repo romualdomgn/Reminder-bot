@@ -108,6 +108,17 @@ button, input, textarea, select {
   font-size: 16px;
   cursor: pointer;
 }
+.card[data-rem-id] .icon-btn {
+  width: 23px;
+  height: 23px;
+  border-radius: 7px;
+  font-size: 11px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
 
 .group-title {
   margin: 14px 4px 6px;

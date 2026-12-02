@@ -8,21 +8,57 @@ function getInitData() {
   return tg?.initData || "";
 }
 
+const TRANSIENT_HTTP_STATUSES = new Set([502, 503, 504, 530]);
+
+function sleepAbortable(ms, signal = undefined) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Aborted", "AbortError"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("Aborted", "AbortError"));
+    };
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 async function apiRequest(path, options = {}) {
   const headers = {
     "Content-Type": "application/json",
     "X-Telegram-Init-Data": getInitData(),
     ...(options.headers || {}),
   };
+  const method = String(options.method || "GET").toUpperCase();
+  const canRetry = method === "GET" || method === "HEAD";
+  const maxAttempts = canRetry ? 2 : 1;
   const fetchOpts = { ...options, headers };
-  let resp;
-  try {
-    resp = await fetch(path, fetchOpts);
-  } catch (err) {
-    if (err && err.name === "AbortError") throw err;
-    const netErr = new Error(uiT("err_network"));
-    netErr.status = 0;
-    throw netErr;
+
+  let resp = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      resp = await fetch(path, fetchOpts);
+    } catch (err) {
+      if (err && err.name === "AbortError") throw err;
+      if (attempt < maxAttempts) {
+        await sleepAbortable(900, options.signal);
+        continue;
+      }
+      const netErr = new Error(uiT("err_network"));
+      netErr.status = 0;
+      throw netErr;
+    }
+
+    if (!resp.ok && TRANSIENT_HTTP_STATUSES.has(resp.status) && attempt < maxAttempts) {
+      await sleepAbortable(1000, options.signal);
+      continue;
+    }
+    break;
   }
 
   let data = null;
@@ -31,7 +67,9 @@ async function apiRequest(path, options = {}) {
   } catch (_) {}
 
   if (!resp.ok) {
-    let msg = uiT("err_server", { status: resp.status });
+    let msg = resp.status === 530
+      ? uiT("err_tunnel_530")
+      : uiT("err_server", { status: resp.status });
     if (typeof data?.detail === "string" && data.detail) {
       msg = data.detail;
     } else if (Array.isArray(data?.detail) && data.detail.length) {
